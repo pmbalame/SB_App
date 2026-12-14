@@ -1,13 +1,26 @@
 const path = require('path');
 const fs = require('fs');
-const Database = require('better-sqlite3');
+// SQLite incluído no próprio Node.js (22.5+): não precisa de compilar nada, nem no Windows.
+const { DatabaseSync } = require('node:sqlite');
 
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'salao.db');
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
-const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+
+/** Executa `fn` numa transação: tudo é gravado, ou nada se houver erro. */
+db.transaction = (fn) => (...args) => {
+  db.exec('BEGIN');
+  try {
+    const r = fn(...args);
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+};
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (

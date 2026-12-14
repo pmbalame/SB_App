@@ -15,4 +15,4 @@ COPY server/ ./
 COPY --from=web /app/web/dist /app/web/dist
 VOLUME /data
 EXPOSE 3000
-CMD ["sh", "-c", "node src/seed.js && node src/index.js"]
+CMD ["sh", "-c", "npm run seed && npm start"]

@@ -39,7 +39,7 @@ Dockerfile  Imagem pronta para alojar o servidor
 
 ## Experimentar no computador
 
-São precisos **Node.js 20 ou superior**.
+São precisos **Node.js 22.13 ou superior** (a base de dados SQLite vem incluída no Node.js; não é preciso instalar nem compilar mais nada, também no Windows).
 
 ```bash
 cd server && npm install && npm run demo
