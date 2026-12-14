@@ -1,0 +1,35 @@
+# Compila a app Android (APK) automaticamente no GitHub.
+# Antes: em Settings → Secrets and variables → Actions → Variables, crie API_URL
+# com o endereço público do servidor (ex.: https://app.linaromana.co.mz).
+name: App Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/android.yml']
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Compilar a aplicação web
+        working-directory: web
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+      - name: Compilar APK
+        working-directory: web/android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lina-romana-apk
+          path: web/android/app/build/outputs/apk/debug/app-debug.apk

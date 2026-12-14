@@ -1,0 +1,18 @@
+{
+  "appId": "mz.linaromana.estetica",
+  "appName": "Lina Romana",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0b0b0b",
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#C9A54C"
+    }
+  },
+  "server": {
+    "cleartext": true,
+    "androidScheme": "https"
+  }
+}
