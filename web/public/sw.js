@@ -2,7 +2,7 @@
 // Os pedidos à API vão sempre à rede (dados em tempo real).
 const CACHE = 'sb-app-v2';
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/logo-192.png', '/logo-mark.png'])));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/logo-192.png', '/logo.svg'])));
   self.skipWaiting();
 });
 self.addEventListener('activate', (e) => {

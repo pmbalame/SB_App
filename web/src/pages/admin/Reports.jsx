@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../api';
 import { addDays, fmtDate, money, todayStr } from '../../format';
-import { ErrorBox, useLoad } from '../../components/ui';
+import { ErrorBox, UpgradeNotice, useLoad } from '../../components/ui';
 
 const RANGES = [['7 dias', 6], ['30 dias', 29], ['90 dias', 89], ['12 meses', 364]];
 
@@ -55,6 +55,8 @@ export default function Reports() {
             </div>
             <div className="row between small muted"><span>{fmtDate(data.from)}</span><span>{fmtDate(data.to)}</span></div>
           </div>
+          {data.limited && <UpgradeNotice feature="Relatórios completos">No seu plano vê os totais e a faturação diária. Os relatórios por serviço, profissional, pagamento, promoções e comentários estão no plano Profissional.</UpgradeNotice>}
+          {!data.limited && <>
           <div className="grid two">
             <div className="card">
               <h2>Por serviço</h2>
@@ -117,6 +119,7 @@ export default function Reports() {
               ))}
             </div>
           </div>
+          </>}
         </>
       )}
     </div>

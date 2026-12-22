@@ -1,8 +1,8 @@
 # SB App — salon booking SaaS (Firebase)
 
-Multi-salon booking and management platform. Each **salon (tenant)** has its own logo, colors, prices,
-promotions, gift cards, loyalty rewards, post-service assessment, team and domain.
-The first salon is **Lina Romana Estética**.
+Multi-salon booking and management platform sold to beauty salons on three plans. Every salon starts with the
+**system logo and theme** and, depending on its plan, customizes its logo, colors, prices, promotions, gift cards,
+loyalty rewards, post-service assessment, team and domain.
 
 - **Web app** (also installable as a PWA) on Firebase Hosting
 - **Android app** (Capacitor) for clients and staff
@@ -22,9 +22,32 @@ The first salon is **Lina Romana Estética**.
 Only **clients** (for themselves) and the **counter** create bookings. Bookings from the counter are confirmed
 immediately; app bookings are "pending" unless the salon turns on *auto-confirm*.
 
+## Plans and billing
+
+| Plan | Default price | Includes |
+|---|---|---|
+| **Básico** | symbolic **USD 25 / year** | app + walk-in bookings, agenda, clients, points, own logo, totals report; up to 2 professionals and 2 staff logins |
+| **Profissional** | **USD 1 200 / year** | + own colors and font, promotions, gift cards and rewards, custom assessment, full reports; up to 10 / 10 |
+| **Premium** | **USD 15 000 implementation** | everything: own domain, salon-branded Android app, unlimited, priority support |
+| *Experiência* (trial) | free, `trial_days` (30) | Profissional features, then falls back to Básico |
+
+All prices, features and limits are editable in **/plataforma → Planos** (stored in `platform/config.plans`).
+Billing flow: the salon admin opens **Plano e faturação** and asks for a plan → the platform admin issues an invoice in
+**/plataforma → Faturação** (implementation or yearly; amount defaults to the plan price, editable for discounts) →
+when the payment is recorded the salon moves to that plan; a yearly invoice extends `paid_until` by one year.
+Billing status per salon: *trial*, *active*, *unpaid*, *overdue*. Features are enforced by the API
+(`requireFeature` → HTTP 402) and shown with a 🔒 in the app.
+
+## System theme
+
+The bundled logo (`web/public/logo.svg`, Android icons and splash) and the violet/pink dark theme are the default
+for everyone. The platform admin can change the default logo, colors and font in **/plataforma → Tema do sistema**.
+A salon's own branding is stored as overrides on top of it; **Tema do sistema** in the salon's *Logótipo e cores*
+page removes them.
+
 ## Features per salon (admin)
 
-- **Branding**: logo upload (resized in the browser, stored on the salon), primary/accent/background colors, tagline. Applied live to every device.
+- **Branding**: logo upload (resized in the browser, stored on the salon), primary/accent/background colors with ready-made presets, heading font, tagline. Applied live to every device.
 - **Services & prices**, **professionals**, opening hours, closed days, time zone, currency, accepted payment methods.
 - **Promotions (sales)**: % or fixed discount, per service, date range, weekdays, optional promo code. The best promotion is applied automatically and shown to clients.
 - **Gifts**: gift cards ("vales-oferta") with a code and balance — pay a service with *Vale-oferta* (balance refunded if the completion is undone); loyalty **rewards** clients exchange for points.
@@ -37,7 +60,7 @@ immediately; app bookings are "pending" unless the salon turns on *auto-confirm*
 ```
 functions/            API (Cloud Function "api")
   src/app.js          Express app and route mounting
-  src/tenant.js       salon defaults, loading, X-Tenant middleware
+  src/tenant.js       salon defaults, system theme, plans & features, X-Tenant middleware
   src/auth.js         roles, custom tokens, ID-token verification
   src/provision.js    create salons/users (logins are unique per salon)
   src/pricing.js      promotions and price quotes
@@ -59,10 +82,11 @@ firestore.rules       clients can only read their "pulse" docs; everything else 
 ### Data model (Firestore)
 
 ```
-platform/config                       app name, base domain, public URL, self-signup, defaults
+platform/config                       app name, base domain, public URL, self-signup, defaults, system branding, plans
+invoices/{id}                         number, tenant, plan, kind (setup|annual), amount, status (open|paid|cancelled)
 platform_admins/{id}                  super admins (email + bcrypt hash)
 domains/{host}                        custom domain -> tenant_id
-tenants/{tid}                         settings, branding, assessment, plan, status, custom_domain
+tenants/{tid}                         settings, branding overrides, assessment, plan, trial_ends, paid_until, setup_paid, upgrade_request, status, custom_domain
 tenants/{tid}/users/{id}              admin | manager | counter | client (+ points, visits, total_spent)
 tenants/{tid}/logins/{phone}          unique login -> user id
 tenants/{tid}/services|professionals|promotions|rewards|reward_redemptions
@@ -102,7 +126,7 @@ In another terminal, create the demo salon and data:
 cd functions && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-sbapp node scripts/bootstrap.js --demo
 ```
 
-Open http://127.0.0.1:5000/s/lina-romana
+Open http://127.0.0.1:5000/s/demo (the demo salon, on the Profissional plan)
 
 | Account | Login | Password |
 |---|---|---|
@@ -148,17 +172,18 @@ Repository → **Settings → Secrets and variables → Actions**:
 | Variable | `FIREBASE_PROJECT_STAGING` | staging project id |
 | Variable | `FIREBASE_PROJECT_PROD` | production project id |
 | Variable | `SEED_DEMO` | `true` to fill staging with demo data (optional) |
-| Variable | `APP_TENANT` | salon opened by the APK (default `lina-romana`) |
+| Variable | `APP_TENANT` | optional: build the APK for one salon only (otherwise testers type the salon code) |
 | Secret | `FIREBASE_SERVICE_ACCOUNT_STAGING` | content of the staging JSON key |
 | Secret | `FIREBASE_SERVICE_ACCOUNT_PROD` | content of the production JSON key |
 | Secret | `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | first platform admin |
-| Secret | `ADMIN_PHONE` / `ADMIN_PASSWORD` | first Lina Romana admin |
+| Secret | `ADMIN_PHONE` / `ADMIN_PASSWORD` | admin of the demo salon (staging, with `SEED_DEMO`) |
 | Secret | `COUNTER_PASSWORD` | password of the `balcao` account |
 
 ### 3. Deploy
 
 Push to `staging` (or run **Actions → Deploy → Run workflow**). The workflow builds, deploys Hosting + the `api` function +
-Firestore rules, then creates the first accounts (only if missing). The site is at `https://<project-id>.web.app`.
+Firestore rules, then creates the platform admin (and, with `SEED_DEMO=true`, the demo salon) if missing.
+The site is at `https://<project-id>.web.app`; create customer salons in `https://<project-id>.web.app/plataforma`.
 
 Manual deploy from a computer: `firebase login`, then `cd web && npm run build && cd .. && firebase deploy --project staging`.
 
@@ -174,7 +199,8 @@ The function runs in `europe-west1`. To change it, edit `functions/index.js` **a
 
 ## Android test version (APK)
 
-After every successful staging deploy, **Actions → Android APK** builds a debug APK connected to the staging project and
+The app is called **SB App** (package `com.sbapp.salao`). On first open the user types the salon code (e.g. `demo`);
+the app then shows that salon's logo and colors. After every successful staging deploy, **Actions → Android APK** builds a debug APK connected to the staging project and
 publishes it on the release page **"Teste Android (staging)"** (`https://github.com/<owner>/<repo>/releases/tag/apk-staging`).
 Send that link to testers: on an Android phone they open it, tap the `.apk` and allow "install unknown apps".
 It can also be built by hand: **Actions → Android APK → Run workflow** (choose staging or production).

@@ -11,30 +11,46 @@ const KEY = 'sb_tenant';
 /** True when the host name can never be a salon domain (local dev, the Android WebView). */
 const genericHost = () => Capacitor.isNativePlatform() || ['localhost', '127.0.0.1'].includes(location.hostname);
 
-/** Applies a salon's colors, name and logo to the page (CSS variables, title, favicon, theme-color). */
+/** System theme, used when nothing else is known (matches styles.css and the API defaults). */
+export const SYSTEM_BRANDING = { primary_color: '#8a5cf0', accent_color: '#e45fb4', background_color: '#0f0e14', font: 'modern' };
+/** Bundled system logo. */
+export const SYSTEM_LOGO = '/logo.svg';
+
+/** Text color readable on a background color: dark for light colors, white for dark ones. */
+const onColor = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1a1408' : '#fff';
+};
+
+/**
+ * Applies a salon's colors, font, name and logo to the page (CSS variables, title, favicon, theme-color).
+ * The API already merges system defaults with the salon's own overrides allowed by its plan.
+ */
 export function applyBranding(t) {
-  const b = t?.branding || {};
+  const b = { ...SYSTEM_BRANDING, ...(t?.branding || {}) };
   const root = document.documentElement.style;
-  const gold = b.primary_color || '#c9a54c';
-  const gold2 = b.accent_color || '#f0d78c';
-  root.setProperty('--gold', gold);
-  root.setProperty('--gold-2', gold2);
-  root.setProperty('--gold-grad', `linear-gradient(135deg, ${gold} 0%, ${gold2} 45%, ${gold} 70%, ${gold} 100%)`);
-  if (b.background_color) root.setProperty('--bg', b.background_color);
+  root.setProperty('--gold', b.primary_color);
+  root.setProperty('--gold-2', b.accent_color);
+  root.setProperty('--on-gold', onColor(b.primary_color));
+  root.setProperty('--bg', b.background_color);
+  root.setProperty('--serif', b.font === 'classic' ? "'Cinzel', Georgia, serif" : "'Montserrat', system-ui, sans-serif");
   document.title = t?.name || 'SB App';
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', b.background_color || '#0b0b0b');
-  if (b.logo) document.querySelector('link[rel=icon]')?.setAttribute('href', b.logo);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', b.background_color);
+  document.querySelector('link[rel=icon]')?.setAttribute('href', b.logo || SYSTEM_LOGO);
   setCurrency(t?.settings?.currency);
 }
 
-/** Logo URL of a salon (falls back to the bundled default logo). */
-export const logoOf = (t) => t?.branding?.logo || '/logo-mark.png';
+/** Logo URL of a salon (falls back to the system logo). */
+export const logoOf = (t) => t?.branding?.logo || SYSTEM_LOGO;
+
+/** True when the salon's plan includes a feature (logo, theme, promotions, gifts, assessment, reports, custom_domain...). */
+export const hasFeature = (t, f) => !!t?.plan?.features?.includes(f);
 
 export function TenantProvider({ children }) {
   const [tenant, setTenantState] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | ready | none
 
-  /** Loads a salon by slug and makes it current; returns false when it doesn't exist. */
+  /** Loads a salon by slug and makes it current; returns the salon, or null when it doesn't exist. */
   const select = useCallback(async (slug) => {
     try {
       const t = await api(`/public/tenants/${encodeURIComponent(slug)}`, { tenant: '' });
@@ -43,9 +59,9 @@ export function TenantProvider({ children }) {
       applyBranding(t);
       setTenantState(t);
       setStatus('ready');
-      return true;
+      return t;
     } catch {
-      return false;
+      return null;
     }
   }, []);
 

@@ -212,3 +212,54 @@ test('platform admin manages salons and domains', async () => {
   assert.equal(signup.status, 201);
   assert.equal(signup.body.tenant_id, 'self-salon');
 });
+
+test('plans: basic salon keeps the system theme and is limited; paying an invoice upgrades it', async () => {
+  const st = await idToken((await call('POST', '/platform/login', { body: { email: 'root@test.dev', password: 'rootroot1' } })).body.token);
+  const cfg = (await call('GET', '/platform/config', { token: st })).body;
+  assert.equal(cfg.plans.premium.setup_fee, 15000);
+  assert.ok(cfg.plans.basic.annual_fee > 0 && cfg.plans.basic.annual_fee < cfg.plans.professional.annual_fee);
+
+  const B = 'basico';
+  await createTenant({ slug: B, name: 'Básico', plan: 'basic', owner: { name: 'B', phone: '847000000', password: 'basico1' } });
+  const adm = await login(B, '847000000', 'basico1');
+  const pub = (await call('GET', `/public/tenants/${B}`)).body;
+  assert.equal(pub.branding.primary_color, cfg.branding.primary_color); // system theme
+  assert.equal(pub.plan.key, 'basic');
+  // Logo allowed, colors not
+  assert.equal((await call('PUT', '/branding', { tenant: B, token: adm, body: { logo: 'data:image/png;base64,iVBORw0KGgo=' } })).status, 200);
+  assert.equal((await call('PUT', '/branding', { tenant: B, token: adm, body: { primary_color: '#112233' } })).status, 402);
+  assert.equal((await call('POST', '/promotions', { tenant: B, token: adm, body: { name: 'X', type: 'percent', value: 10 } })).status, 402);
+  assert.equal((await call('POST', '/gift-cards', { tenant: B, token: adm, body: { value: 100 } })).status, 402);
+  assert.equal((await call('PUT', '/assessment', { tenant: B, token: adm, body: { questions: [] } })).status, 402);
+  assert.equal((await call('GET', '/reports?from=2026-01-01&to=2026-12-31', { tenant: B, token: adm })).body.limited, true);
+  // Limit: 2 professionals (1 created by the starter catalog)
+  assert.equal((await call('POST', '/professionals', { tenant: B, token: adm, body: { name: 'P2' } })).status, 201);
+  assert.equal((await call('POST', '/professionals', { tenant: B, token: adm, body: { name: 'P3' } })).status, 402);
+
+  // Salon asks for an upgrade; billing page shows plan status
+  const bill = (await call('GET', '/billing', { tenant: B, token: adm })).body;
+  assert.equal(bill.plan.billing_status, 'unpaid');
+  await call('POST', '/billing/upgrade', { tenant: B, token: adm, body: { plan: 'professional', note: 'Queremos promoções' } });
+  const list = (await call('GET', '/platform/tenants', { token: st })).body;
+  assert.equal(list.find((t) => t.id === B).upgrade_request.plan, 'professional');
+
+  // Platform invoices the professional plan and records payment -> plan active for a year
+  const inv = await call('POST', '/platform/invoices', { token: st, body: { tenant_id: B, plan: 'professional', kind: 'annual' } });
+  assert.equal(inv.status, 201);
+  const paid = await call('PUT', `/platform/invoices/${inv.body.id}`, { token: st, body: { status: 'paid', payment_method: 'M-Pesa' } });
+  assert.equal(paid.body.amount, cfg.plans.professional.annual_fee);
+  const after = (await call('GET', '/billing', { tenant: B, token: adm })).body;
+  assert.equal(after.plan.base, 'professional');
+  assert.equal(after.plan.billing_status, 'active');
+  assert.equal(after.invoices[0].status, 'paid');
+  assert.equal((await call('PUT', '/branding', { tenant: B, token: adm, body: { primary_color: '#112233', font: 'classic' } })).status, 200);
+  assert.equal((await call('GET', `/public/tenants/${B}`)).body.branding.primary_color, '#112233');
+  // Reset to the system theme
+  await call('PUT', '/branding', { tenant: B, token: adm, body: { reset: true } });
+  assert.equal((await call('GET', `/public/tenants/${B}`)).body.branding.primary_color, cfg.branding.primary_color);
+  // Premium setup invoice
+  const pi = await call('POST', '/platform/invoices', { token: st, body: { tenant_id: B, plan: 'premium', kind: 'setup' } });
+  const pp = await call('PUT', `/platform/invoices/${pi.body.id}`, { token: st, body: { status: 'paid' } });
+  assert.equal(pp.body.amount, 15000);
+  assert.equal((await call('PUT', '/domain', { tenant: B, token: adm, body: { custom_domain: 'basico.co.mz' } })).status, 200);
+});

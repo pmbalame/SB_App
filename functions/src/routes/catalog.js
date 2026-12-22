@@ -3,7 +3,9 @@
 const router = require('express').Router();
 const { db, col, rows, withId } = require('../firebase');
 const { requireAuth, requireRole, isStaff, decode } = require('../auth');
-const { invalidateTenant, publicTenant, DEFAULT_SETTINGS } = require('../tenant');
+const {
+  invalidateTenant, publicTenant, DEFAULT_SETTINGS, THEME_KEYS, hasFeature, requireFeature, checkLimit, getPlatform, PLAN_KEYS, FEATURES,
+} = require('../tenant');
 const { activePromotions, quote } = require('../pricing');
 const { emitStaff, emitPublic } = require('../realtime');
 const { HttpError, check, today } = require('../util');
@@ -26,7 +28,7 @@ const byName = (a, b) => (a.category || '').localeCompare(b.category || '') || a
 router.get('/services', async (req, res) => {
   const all = req.query.all && (await viewerIsStaff(req));
   const list = rows(await col(req.tid, 'services').get()).filter((s) => all || s.active).sort(byName);
-  const promos = await activePromotions(req.tid);
+  const promos = await activePromotions(req.tenant);
   const d = today(req.tenant.settings.timezone);
   res.json(list.map((s) => ({ ...s, ...prefix(quote(s, promos.filter((p) => !p.code), d)) })));
 });
@@ -65,17 +67,25 @@ router.get('/professionals', async (req, res) => {
 /** Validates professional input. */
 function proFields(b) {
   check(b.name?.trim(), 'Indique o nome da profissional.');
-  return { name: b.name.trim(), specialty: b.specialty || '', color: b.color || '#C9A54C', active: !!b.active };
+  return { name: b.name.trim(), specialty: b.specialty || '', color: b.color || '#8A5CF0', active: b.active !== false };
 }
+/** Number of active professionals (for the plan limit). */
+const activePros = async (tid) => (await col(tid, 'professionals').where('active', '==', true).get()).size;
+
 router.post('/professionals', requireAuth, requireRole('admin'), async (req, res) => {
-  const ref = await col(req.tid, 'professionals').add(proFields(req.body));
+  const data = proFields(req.body);
+  if (data.active) checkLimit(req.tenant, 'professionals', await activePros(req.tid));
+  const ref = await col(req.tid, 'professionals').add(data);
   emitStaff(req.tid, 'catalog');
   res.status(201).json(withId(await ref.get()));
 });
 router.put('/professionals/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const ref = col(req.tid, 'professionals').doc(req.params.id);
-  check((await ref.get()).exists, 'Profissional não encontrada.', 404);
-  await ref.set(proFields(req.body));
+  const cur = await ref.get();
+  check(cur.exists, 'Profissional não encontrada.', 404);
+  const data = proFields(req.body);
+  if (data.active && !cur.data().active) checkLimit(req.tenant, 'professionals', await activePros(req.tid));
+  await ref.set(data);
   emitStaff(req.tid, 'catalog');
   res.json(withId(await ref.get()));
 });
@@ -86,8 +96,9 @@ router.put('/professionals/:id', requireAuth, requireRole('admin'), async (req, 
 router.get('/settings', (req, res) => res.json(publicTenant(req.tenant)));
 
 /** Saves one section of the tenant document and notifies connected devices. */
-async function saveSection(req, section, value) {
-  await db.collection('tenants').doc(req.tid).set({ [section]: value }, { merge: true });
+async function saveSection(req, section, value, merge = true) {
+  if (merge) await db.collection('tenants').doc(req.tid).set({ [section]: value }, { merge: true });
+  else await db.collection('tenants').doc(req.tid).update({ [section]: value });
   invalidateTenant(req.tid);
   emitStaff(req.tid, 'catalog');
   emitPublic(req.tid, 'tenant');
@@ -109,19 +120,38 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
   res.json(s);
 });
 
-/** Branding: logo (small data URL, max ~300 KB) and colors. */
+/**
+ * Branding overrides of the salon: logo (small data URL, max ~300 KB, "logo" feature), tagline,
+ * and colors/font ("theme" feature). Only overrides are stored; { reset: true } goes back to the system theme.
+ */
 router.put('/branding', requireAuth, requireRole('admin'), async (req, res) => {
-  const b = { ...req.tenant.branding };
-  for (const k of ['logo', 'primary_color', 'accent_color', 'background_color', 'tagline']) if (req.body[k] !== undefined) b[k] = String(req.body[k]);
-  check(!b.logo || /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(b.logo), 'O logótipo deve ser uma imagem PNG, JPG, WEBP ou SVG.');
-  check(b.logo.length < 400_000, 'O logótipo é demasiado grande (máx. ~300 KB).');
-  for (const k of ['primary_color', 'accent_color', 'background_color']) check(/^#[0-9a-f]{6}$/i.test(b[k]), 'Cor inválida.');
-  await saveSection(req, 'branding', b);
+  const t = req.tenant;
+  if (req.body.reset) {
+    await db.collection('tenants').doc(req.tid).update({ branding: {} });
+    invalidateTenant(req.tid); emitStaff(req.tid, 'catalog'); emitPublic(req.tid, 'tenant');
+    return res.json({});
+  }
+  const b = { ...t.branding_overrides };
+  if (req.body.tagline !== undefined) b.tagline = String(req.body.tagline).slice(0, 40);
+  if (req.body.logo !== undefined && req.body.logo !== t.branding.logo) {
+    check(hasFeature(t, 'logo') || !req.body.logo, 'O logótipo próprio não está incluído no seu plano.', 402);
+    b.logo = String(req.body.logo);
+    check(!b.logo || /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(b.logo), 'O logótipo deve ser uma imagem PNG, JPG, WEBP ou SVG.');
+    check(b.logo.length < 400_000, 'O logótipo é demasiado grande (máx. ~300 KB).');
+  }
+  const themeChanged = THEME_KEYS.filter((k) => req.body[k] !== undefined && req.body[k] !== t.branding[k]);
+  if (themeChanged.length) {
+    check(hasFeature(t, 'theme'), 'Cores e tipo de letra personalizados estão disponíveis no plano Profissional.', 402);
+    for (const k of themeChanged) b[k] = String(req.body[k]);
+    for (const k of ['primary_color', 'accent_color', 'background_color']) check(!b[k] || /^#[0-9a-f]{6}$/i.test(b[k]), 'Cor inválida.');
+    check(!b.font || ['modern', 'classic'].includes(b.font), 'Tipo de letra inválido.');
+  }
+  await saveSection(req, 'branding', b, false);
   res.json(b);
 });
 
 /** Assessment questionnaire shown to clients after a completed service. */
-router.put('/assessment', requireAuth, requireRole('admin'), async (req, res) => {
+router.put('/assessment', requireAuth, requireRole('admin'), requireFeature('assessment'), async (req, res) => {
   const qs = (req.body.questions || []).slice(0, 10).map((q, i) => ({
     id: String(q.id || `q${i + 1}`).replace(/[^a-z0-9_]/gi, '').slice(0, 30) || `q${i + 1}`,
     label: String(q.label || '').trim().slice(0, 120),
@@ -133,7 +163,7 @@ router.put('/assessment', requireAuth, requireRole('admin'), async (req, res) =>
 });
 
 /** Salon admin asks for a custom domain; the platform admin verifies and activates it. */
-router.put('/domain', requireAuth, requireRole('admin'), async (req, res) => {
+router.put('/domain', requireAuth, requireRole('admin'), requireFeature('custom_domain'), async (req, res) => {
   const host = String(req.body.custom_domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   check(!host || /^[a-z0-9.-]+\.[a-z]{2,}$/.test(host), 'Domínio inválido.');
   await db.collection('tenants').doc(req.tid).set({ custom_domain: host, domain_verified: false }, { merge: true });
@@ -150,6 +180,31 @@ router.get('/domain', requireAuth, requireRole('admin'), async (req, res) => {
     subdomain: p.base_domain ? `${t.id}.${p.base_domain}` : '',
     app_link: p.app_url ? `${p.app_url.replace(/\/$/, '')}/s/${t.id}` : `/s/${t.id}`,
   });
+});
+
+// ---------- Plan & billing (salon admin) ----------
+
+/** The salon's plan, billing status, the plan catalog and its invoices. */
+router.get('/billing', requireAuth, requireRole('admin'), async (req, res) => {
+  const platform = await getPlatform();
+  const invoices = rows(await db.collection('invoices').where('tenant_id', '==', req.tid).get())
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  res.json({
+    plan: req.tenant.plan, upgrade_request: req.tenant.upgrade_request || null,
+    currency: platform.billing_currency, plans: platform.plans, features: FEATURES,
+    support_email: platform.support_email, support_phone: platform.support_phone, invoices,
+  });
+});
+
+/** Asks the platform to move the salon to another plan (the platform admin answers and invoices it). */
+router.post('/billing/upgrade', requireAuth, requireRole('admin'), async (req, res) => {
+  const platform = await getPlatform();
+  check(PLAN_KEYS.includes(req.body.plan), 'Plano inválido.');
+  const request = { plan: req.body.plan, plan_name: platform.plans[req.body.plan].name, note: String(req.body.note || '').slice(0, 500),
+    by: req.user.name, at: new Date().toISOString() };
+  await db.collection('tenants').doc(req.tid).update({ upgrade_request: request });
+  invalidateTenant(req.tid);
+  res.json(request);
 });
 
 module.exports = router;

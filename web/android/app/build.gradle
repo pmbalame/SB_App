@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "mz.linaromana.estetica"
+    namespace = "com.sbapp.salao"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "mz.linaromana.estetica"
+        applicationId "com.sbapp.salao"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())

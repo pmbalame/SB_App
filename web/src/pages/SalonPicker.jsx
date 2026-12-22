@@ -38,7 +38,7 @@ export default function SalonPicker() {
         <form className="auth-box stack" onSubmit={pick}>
           <h1 className="center gold-text">{platform?.app_name || 'SB App'}</h1>
           <p className="muted center small">Indique o código do seu salão (está no cartão ou na mensagem que recebeu do salão).</p>
-          <Field label="Código do salão"><input value={code} onChange={(e) => setCode(e.target.value)} placeholder="ex.: lina-romana" required autoFocus /></Field>
+          <Field label="Código do salão"><input value={code} onChange={(e) => setCode(e.target.value)} placeholder="ex.: meu-salao" required autoFocus /></Field>
           <ErrorBox error={error} />
           <button className="btn primary block" disabled={busy}>Continuar</button>
           {platform?.allow_self_signup && <button type="button" className="btn ghost block" onClick={() => setMode('signup')}>Registar o meu salão</button>}

@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { logoOf, useTenant } from '../tenant';
+import { hasFeature, logoOf, useTenant } from '../tenant';
 import { LiveIndicator } from './ui';
 
-/** App frame: sidebar on desktop, top bar + bottom navigation on phones. Shows the salon's logo/name. */
+/**
+ * App frame: sidebar on desktop, top bar + bottom navigation on phones. Shows the salon's logo/name.
+ * Items with a `feature` the salon's plan lacks show a lock (the page explains how to upgrade).
+ */
 export default function Layout({ items, subtitle }) {
   const { user, logout } = useAuth();
   const { tenant } = useTenant();
   const [more, setMore] = useState(false);
   const extra = items.filter((i) => i.desktopOnly);
+  const lock = (it) => (it.feature && !hasFeature(tenant, it.feature) ? <span className="lock">🔒</span> : null);
   const brand = (
     <div className="brand">
       <img src={logoOf(tenant)} alt="" />
@@ -22,7 +26,7 @@ export default function Layout({ items, subtitle }) {
         {brand}
         <nav className="nav">
           {items.map((it) => (
-            <NavLink key={it.to} to={it.to} end={it.end}><span className="ico">{it.icon}</span>{it.label}</NavLink>
+            <NavLink key={it.to} to={it.to} end={it.end}><span className="ico">{it.icon}</span>{it.label}{lock(it)}</NavLink>
           ))}
         </nav>
         <div className="foot stack">
@@ -47,7 +51,7 @@ export default function Layout({ items, subtitle }) {
           <div className="more-sheet" onClick={() => setMore(false)}>
             <nav className="card nav" onClick={(e) => e.stopPropagation()}>
               {extra.map((it) => (
-                <NavLink key={it.to} to={it.to} onClick={() => setMore(false)}><span className="ico">{it.icon}</span>{it.label}</NavLink>
+                <NavLink key={it.to} to={it.to} onClick={() => setMore(false)}><span className="ico">{it.icon}</span>{it.label}{lock(it)}</NavLink>
               ))}
             </nav>
           </div>

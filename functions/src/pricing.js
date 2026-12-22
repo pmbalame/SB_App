@@ -1,10 +1,12 @@
 // Promotions ("sales") and price calculation shared by booking, quotes and the service list.
 const { col, rows } = require('./firebase');
 const { round2, weekday } = require('./util');
+const { hasFeature } = require('./tenant');
 
-/** Loads all active promotions of a salon. */
-async function activePromotions(tid) {
-  return rows(await col(tid, 'promotions').where('active', '==', true).get());
+/** Loads the salon's active promotions (none when its plan doesn't include promotions). */
+async function activePromotions(tenant) {
+  if (!hasFeature(tenant, 'promotions')) return [];
+  return rows(await col(tenant.id, 'promotions').where('active', '==', true).get());
 }
 
 /**

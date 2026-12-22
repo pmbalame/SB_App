@@ -107,3 +107,17 @@ export function resizeImage(file, max = 256) {
     img.src = URL.createObjectURL(file);
   });
 }
+
+/**
+ * Shown in place of (or above) a feature the salon's plan doesn't include.
+ * Links to the "Plano e faturação" page where the admin can ask for an upgrade.
+ */
+export function UpgradeNotice({ feature, children }) {
+  return (
+    <div className="card upgrade stack">
+      <b>🔒 Não incluído no seu plano: {feature}</b>
+      <div className="muted small">{children || 'Peça a mudança de plano e a funcionalidade fica ativa assim que for confirmada.'}</div>
+      <div><a className="btn primary sm" href="/gestao/plano">Ver planos</a></div>
+    </div>
+  );
+}

@@ -53,7 +53,7 @@ function normLogin(v) {
   return /[a-z]/i.test(s) ? s.toLowerCase().replace(/[^a-z0-9._-]/g, '') : s.replace(/[^\d+]/g, '');
 }
 
-/** URL-safe tenant slug: "Lina Romana Estética" -> "lina-romana-estetica". */
+/** URL-safe tenant slug: "Salão Bela Vista" -> "salao-bela-vista". */
 const slugify = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 

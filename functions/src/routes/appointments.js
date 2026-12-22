@@ -63,7 +63,7 @@ router.get('/quote', requireAuth, async (req, res) => {
   const svc = withId(await col(req.tid, 'services').doc(String(req.query.service_id)).get());
   check(svc?.active, 'Serviço não encontrado.', 404);
   const date = isDate(req.query.date) ? req.query.date : localNow(req.tenant.settings.timezone).slice(0, 10);
-  res.json(quote(svc, await activePromotions(req.tid), date, req.query.code));
+  res.json(quote(svc, await activePromotions(req.tenant), date, req.query.code));
 });
 
 /**
@@ -112,7 +112,7 @@ router.post('/appointments', requireAuth, requireRole(...BOOKING_ROLES), async (
   // Walk-ins may start right now (15 min tolerance); app bookings must be in the future.
   check(start > (counter ? addMinutes(now, -15) : now), 'Escolha uma hora futura.');
   checkOpeningHours(st, start, end);
-  const price = quote(svc, await activePromotions(tid), date, b.promo_code);
+  const price = quote(svc, await activePromotions(tenant), date, b.promo_code);
 
   const appt = await db.runTransaction(async (tx) => {
     // --- reads (Firestore requires all reads before writes) ---

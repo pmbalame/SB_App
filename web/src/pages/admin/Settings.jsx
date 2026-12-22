@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
 import { PAYMENT_METHODS, WEEKDAYS } from '../../format';
-import { ErrorBox, Field, useLoad } from '../../components/ui';
+import { ErrorBox, Field, UpgradeNotice, useLoad } from '../../components/ui';
+import { hasFeature, useTenant } from '../../tenant';
 
 const TIMEZONES = ['Africa/Maputo', 'Africa/Johannesburg', 'Africa/Luanda', 'Africa/Harare', 'Africa/Lusaka', 'Africa/Nairobi', 'Europe/Lisbon', 'America/Sao_Paulo'];
 
@@ -65,6 +66,7 @@ export default function Settings() {
 
 /** Web address of the salon: link, platform subdomain and an optional own domain (verified by the platform). */
 function DomainCard() {
+  const { tenant } = useTenant();
   const { data, reload } = useLoad(() => api('/domain'));
   const [host, setHost] = useState(null);
   const [msg, setMsg] = useState('');
@@ -78,9 +80,10 @@ function DomainCard() {
   return (
     <div className="card stack">
       <h2>Endereço do salão</h2>
-      <div className="small">Código do salão: <b>{data.slug}</b></div>
+      <div className="small">Código do salão: <b>{data.slug}</b> (as clientes escrevem-no na app para encontrar o salão)</div>
       <div className="small">Link direto para as clientes: <a href={link}>{link}</a></div>
       {data.subdomain && <div className="small">Subdomínio: <b>{data.subdomain}</b></div>}
+      {!hasFeature(tenant, 'custom_domain') ? <UpgradeNotice feature="Domínio próprio" /> : <>
       <Field label="Domínio próprio (opcional)">
         <input placeholder="www.o-meu-salao.co.mz" value={host ?? data.custom_domain} onChange={(e) => setHost(e.target.value)} />
       </Field>
@@ -88,6 +91,7 @@ function DomainCard() {
       <p className="small muted">Para usar um domínio próprio, crie no seu fornecedor de domínio os registos DNS indicados pela equipa da plataforma.</p>
       {msg && <div className="small">{msg}</div>}
       <button className="btn" disabled={host === null} onClick={save}>Pedir domínio</button>
+      </>}
     </div>
   );
 }

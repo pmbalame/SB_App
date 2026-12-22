@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { db, col, rows, withId } = require('../firebase');
 const { requireAuth, requireRole } = require('../auth');
+const { requireFeature, hasFeature } = require('../tenant');
 const { emitStaff, emitPublic } = require('../realtime');
 const { check, isDate, randomCode, round2, normLogin, today } = require('../util');
 
@@ -25,6 +26,7 @@ function promoFields(b) {
 
 /** Promotions visible to clients today (no code-only promos) or, for admin with ?all=1, every promotion. */
 router.get('/promotions', requireAuth, async (req, res) => {
+  if (!hasFeature(req.tenant, 'promotions')) return res.json([]);
   let list = rows(await col(req.tid, 'promotions').get());
   if (!(req.query.all && req.user.role === 'admin')) {
     const d = today(req.tenant.settings.timezone);
@@ -32,12 +34,12 @@ router.get('/promotions', requireAuth, async (req, res) => {
   }
   res.json(list.sort((a, b) => (b.starts_on || '').localeCompare(a.starts_on || '')));
 });
-router.post('/promotions', requireAuth, requireRole('admin'), async (req, res) => {
+router.post('/promotions', requireAuth, requireRole('admin'), requireFeature('promotions'), async (req, res) => {
   const ref = await col(req.tid, 'promotions').add(promoFields(req.body));
   emitStaff(req.tid, 'catalog'); emitPublic(req.tid, 'catalog');
   res.status(201).json(withId(await ref.get()));
 });
-router.put('/promotions/:id', requireAuth, requireRole('admin'), async (req, res) => {
+router.put('/promotions/:id', requireAuth, requireRole('admin'), requireFeature('promotions'), async (req, res) => {
   const ref = col(req.tid, 'promotions').doc(req.params.id);
   check((await ref.get()).exists, 'Promoção não encontrada.', 404);
   await ref.set(promoFields(req.body));
@@ -66,7 +68,7 @@ router.get('/gift-cards', requireAuth, async (req, res) => {
 });
 
 /** Issues a new gift card with a unique random code (admin/manager, e.g. when one is sold at the desk). */
-router.post('/gift-cards', requireAuth, requireRole('admin', 'manager'), async (req, res) => {
+router.post('/gift-cards', requireAuth, requireRole('admin', 'manager'), requireFeature('gifts'), async (req, res) => {
   const b = req.body;
   const value = round2(b.value);
   check(value > 0, 'Indique o valor do vale.');
@@ -116,17 +118,17 @@ function rewardFields(b) {
   check(Number(b.points_cost) > 0, 'Indique quantos pontos custa.');
   return { name: b.name.trim(), description: b.description || '', points_cost: Math.round(Number(b.points_cost)), active: !!b.active };
 }
-router.post('/rewards', requireAuth, requireRole('admin'), async (req, res) => {
+router.post('/rewards', requireAuth, requireRole('admin'), requireFeature('gifts'), async (req, res) => {
   const ref = await col(req.tid, 'rewards').add(rewardFields(req.body));
   res.status(201).json(withId(await ref.get()));
 });
-router.put('/rewards/:id', requireAuth, requireRole('admin'), async (req, res) => {
+router.put('/rewards/:id', requireAuth, requireRole('admin'), requireFeature('gifts'), async (req, res) => {
   await col(req.tid, 'rewards').doc(req.params.id).set(rewardFields(req.body));
   res.json(withId(await col(req.tid, 'rewards').doc(req.params.id).get()));
 });
 
 /** Staff exchanges a client's points for a reward at the desk (atomic: points can't go negative). */
-router.post('/clients/:id/redeem', requireAuth, requireRole('admin', 'manager'), async (req, res) => {
+router.post('/clients/:id/redeem', requireAuth, requireRole('admin', 'manager'), requireFeature('gifts'), async (req, res) => {
   const { tid } = req;
   const result = await db.runTransaction(async (tx) => {
     const reward = withId(await tx.get(col(tid, 'rewards').doc(String(req.body.reward_id))));

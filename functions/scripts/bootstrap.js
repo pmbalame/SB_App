@@ -1,7 +1,7 @@
 // One-off setup of a Firebase project (or the local emulator):
 //   - creates the first platform super admin
 //   - writes the platform configuration
-//   - creates the first salon (default: Lina Romana Estética) with its admin and counter accounts
+//   - optionally creates a first salon (TENANT_SLUG + TENANT_NAME), or the demo salon with --demo
 //
 // Production:  GOOGLE_APPLICATION_CREDENTIALS=key.json GCLOUD_PROJECT=<project-id> node scripts/bootstrap.js
 // Emulator:    FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-sbapp node scripts/bootstrap.js --demo
@@ -29,13 +29,19 @@ async function main() {
     await cfgRef.set({ ...DEFAULT_PLATFORM, app_name: env('APP_NAME', 'SB App'), base_domain: env('BASE_DOMAIN', ''), app_url: env('APP_URL', '') });
     console.log('Platform config created.');
   }
-  const slug = env('TENANT_SLUG', 'lina-romana');
-  if (!(await db.collection('tenants').doc(slug).get()).exists) {
+  // First salon: the demo salon (--demo, on the professional plan) or one named by TENANT_SLUG / TENANT_NAME.
+  // Real customer salons are normally created afterwards in /plataforma.
+  const demo = process.argv.includes('--demo');
+  const slug = env('TENANT_SLUG', demo ? 'demo' : '');
+  if (slug && !(await db.collection('tenants').doc(slug).get()).exists) {
     const owner = { name: 'Administração', phone: env('ADMIN_PHONE', '840000000'), password: env('ADMIN_PASSWORD', 'admin123'), email: '' };
-    await createTenant({ slug, name: env('TENANT_NAME', 'Lina Romana Estética'), plan: 'pro', owner, counterPassword: env('COUNTER_PASSWORD', 'balcao123') });
+    await createTenant({
+      slug, name: env('TENANT_NAME', 'Salão Demonstração'), plan: env('TENANT_PLAN', demo ? 'professional' : 'trial'),
+      owner, counterPassword: env('COUNTER_PASSWORD', 'balcao123'),
+    });
     console.log(`Salon "${slug}" created. Admin: ${owner.phone} / ${owner.password} · Counter: balcao / ${env('COUNTER_PASSWORD', 'balcao123')}`);
   }
-  if (process.argv.includes('--demo')) await seedDemo(slug);
+  if (demo && slug) await seedDemo(slug);
   console.log('Done.');
 }
 

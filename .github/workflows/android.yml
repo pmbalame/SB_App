@@ -41,8 +41,9 @@ jobs:
           {
             echo "VITE_API_URL=https://$P.web.app"
             echo "VITE_FIREBASE_CONFIG=$CFG"
-            echo "VITE_TENANT=${{ vars.APP_TENANT || 'lina-romana' }}"
-            echo "VITE_LOCK_TENANT=true"
+            # Generic app: testers type the salon code. Set APP_TENANT to open one salon directly
+            # (e.g. a Premium salon's own app); it then can't switch to other salons.
+            if [ -n "${{ vars.APP_TENANT }}" ]; then echo "VITE_TENANT=${{ vars.APP_TENANT }}"; echo "VITE_LOCK_TENANT=true"; fi
           } > web/.env.production.local
           echo "PROJECT=$P" >> "$GITHUB_ENV"
       - name: Build APK
@@ -54,11 +55,11 @@ jobs:
           npm run build
           npx cap sync android
           cd android && ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/lina-romana-${{ inputs.environment }}-${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/sb-app-${{ inputs.environment }}-${{ github.run_number }}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: apk-${{ inputs.environment }}
-          path: lina-romana-*.apk
+          path: sb-app-*.apk
       - name: Publish on the testers' release page
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,4 +71,4 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Teste Android (${{ inputs.environment }})" --notes "$NOTES"
           gh release edit "$TAG" --notes "$NOTES"
           for a in $(gh release view "$TAG" --json assets -q '.assets[].name'); do gh release delete-asset "$TAG" "$a" -y; done
-          gh release upload "$TAG" lina-romana-*.apk --clobber
+          gh release upload "$TAG" sb-app-*.apk --clobber

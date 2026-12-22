@@ -1,11 +1,26 @@
 import { useState } from 'react';
 import { api } from '../../api';
-import { applyBranding, logoOf, useTenant } from '../../tenant';
-import { ErrorBox, Field, resizeImage } from '../../components/ui';
+import { applyBranding, hasFeature, logoOf, SYSTEM_LOGO, useTenant } from '../../tenant';
+import { ErrorBox, Field, resizeImage, UpgradeNotice } from '../../components/ui';
 
-/** Logo, colors and tagline of the salon. Changes preview live and apply to every device after saving. */
+/** Ready-made color themes (primary, accent, background). The first one is the system theme. */
+const PRESETS = [
+  ['Sistema', '#8a5cf0', '#e45fb4', '#0f0e14'],
+  ['Dourado', '#c9a54c', '#f0d78c', '#0b0b0b'],
+  ['Rosa', '#d4607f', '#f3a7b9', '#140c10'],
+  ['Esmeralda', '#2fa37a', '#9be3c5', '#0a1310'],
+  ['Oceano', '#3b82d6', '#7fd1f0', '#0a0f17'],
+  ['Terracota', '#c8693f', '#f2b48c', '#130d0a'],
+];
+
+/**
+ * Logo, colors, font and tagline of the salon. Every salon starts with the system theme;
+ * the logo needs the "logo" feature and colors/font the "theme" feature of its plan.
+ */
 export default function Branding() {
   const { tenant, refresh } = useTenant();
+  const canLogo = hasFeature(tenant, 'logo');
+  const canTheme = hasFeature(tenant, 'theme');
   const [f, setF] = useState(tenant.branding);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -18,33 +33,71 @@ export default function Branding() {
     if (!file) return;
     try { upd({ logo: await resizeImage(file, 256) }); } catch { setError('Não foi possível ler a imagem.'); }
   };
+  /** Saves the overrides (only fields the plan allows are sent). */
   const save = async () => {
-    try { await api('/branding', { method: 'PUT', body: f }); await refresh(); setMsg('Guardado. As clientes veem a nova imagem na próxima vez que abrirem a app.'); setError(''); }
+    const body = { tagline: f.tagline, ...(canLogo && { logo: f.logo }),
+      ...(canTheme && { primary_color: f.primary_color, accent_color: f.accent_color, background_color: f.background_color, font: f.font }) };
+    try { await api('/branding', { method: 'PUT', body }); await refresh(); setMsg('Guardado. Todos os telemóveis recebem a nova imagem.'); setError(''); }
     catch (e) { setError(e.message); }
   };
-  const reset = () => { setF(tenant.branding); applyBranding(tenant); };
+  /** Throws away unsaved edits. */
+  const undo = () => { setF(tenant.branding); applyBranding(tenant); };
+  /** Goes back to the system logo and theme. */
+  const systemTheme = async () => {
+    if (!confirm('Voltar ao logótipo e cores do sistema?')) return;
+    try { await api('/branding', { method: 'PUT', body: { reset: true } }); const t = await refresh(); setF(t?.branding || tenant.branding); setMsg('Tema do sistema reposto.'); }
+    catch (e) { setError(e.message); }
+  };
 
   return (
-    <div className="stack" style={{ maxWidth: 620 }}>
+    <div className="stack" style={{ maxWidth: 640 }}>
       <h1>Logótipo e cores</h1>
       <div className="card stack">
+        <h2>Logótipo</h2>
         <div className="row">
-          <img src={f.logo || logoOf(tenant)} alt="" style={{ width: 96, height: 96, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--line)' }} />
-          <div className="stack">
-            <label className="btn">Escolher imagem…<input type="file" accept="image/*" onChange={pick} hidden /></label>
-            {f.logo && <button className="btn ghost sm" onClick={() => upd({ logo: '' })}>Remover logótipo</button>}
+          <img src={f.logo || SYSTEM_LOGO} alt="" style={{ width: 96, height: 96, borderRadius: 22, objectFit: 'cover', border: '1px solid var(--line)' }} />
+          {canLogo ? (
+            <div className="stack">
+              <label className="btn">Escolher imagem…<input type="file" accept="image/*" onChange={pick} hidden /></label>
+              {f.logo && <button className="btn ghost sm" onClick={() => upd({ logo: '' })}>Usar o logótipo do sistema</button>}
+            </div>
+          ) : <span className="muted small">Logótipo do sistema</span>}
+        </div>
+        {!canLogo && <UpgradeNotice feature="Logótipo próprio" />}
+        <Field label="Frase por baixo do nome"><input value={f.tagline} onChange={(e) => upd({ tagline: e.target.value })} placeholder="SALÃO DE BELEZA" maxLength={40} /></Field>
+      </div>
+
+      <div className="card stack">
+        <h2>Cores e tipo de letra</h2>
+        {!canTheme && <UpgradeNotice feature="Cores e tipo de letra personalizados">O seu salão usa o tema do sistema. No plano Profissional pode escolher as cores e o tipo de letra da sua marca.</UpgradeNotice>}
+        <fieldset disabled={!canTheme} className="stack" style={{ border: 0, padding: 0, margin: 0, opacity: canTheme ? 1 : .5 }}>
+          <div className="swatches">
+            {PRESETS.map(([name, p, a, bg]) => (
+              <button key={name} type="button" title={name} className={`swatch ${f.primary_color === p && f.background_color === bg ? 'on' : ''}`}
+                style={{ background: `linear-gradient(135deg, ${p} 0 50%, ${a} 50% 100%)`, outline: `3px solid ${bg}`, outlineOffset: -6 }}
+                onClick={() => upd({ primary_color: p, accent_color: a, background_color: bg })} />
+            ))}
           </div>
-        </div>
-        <Field label="Frase por baixo do nome"><input value={f.tagline} onChange={(e) => upd({ tagline: e.target.value })} placeholder="ESTÉTICA" /></Field>
-        <div className="grid two" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
-          <Field label="Cor principal"><input type="color" value={f.primary_color} onChange={(e) => upd({ primary_color: e.target.value })} style={{ height: 44 }} /></Field>
-          <Field label="Cor de destaque"><input type="color" value={f.accent_color} onChange={(e) => upd({ accent_color: e.target.value })} style={{ height: 44 }} /></Field>
-          <Field label="Fundo"><input type="color" value={f.background_color} onChange={(e) => upd({ background_color: e.target.value })} style={{ height: 44 }} /></Field>
-        </div>
-        <div className="card gold"><b className="gold-text">Pré-visualização</b> <button className="btn primary sm">Botão</button> <span className="chip active">Selecionado</span></div>
-        <ErrorBox error={error} />
-        {msg && <div className="small" style={{ color: 'var(--ok)' }}>{msg}</div>}
-        <div className="row"><button className="btn ghost" onClick={reset}>Repor</button><button className="btn primary grow" onClick={save}>Guardar</button></div>
+          <div className="grid two" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+            <Field label="Cor principal"><input type="color" value={f.primary_color} onChange={(e) => upd({ primary_color: e.target.value })} style={{ height: 44 }} /></Field>
+            <Field label="Cor de destaque"><input type="color" value={f.accent_color} onChange={(e) => upd({ accent_color: e.target.value })} style={{ height: 44 }} /></Field>
+            <Field label="Fundo"><input type="color" value={f.background_color} onChange={(e) => upd({ background_color: e.target.value })} style={{ height: 44 }} /></Field>
+          </div>
+          <Field label="Tipo de letra dos títulos">
+            <select value={f.font || 'modern'} onChange={(e) => upd({ font: e.target.value })}>
+              <option value="modern">Moderno (Montserrat)</option>
+              <option value="classic">Clássico (Cinzel)</option>
+            </select>
+          </Field>
+        </fieldset>
+        <div className="card gold row"><img src={f.logo || logoOf(tenant)} alt="" width="36" style={{ borderRadius: 10 }} /><b className="gold-text">{tenant.name}</b> <button className="btn primary sm">Botão</button> <span className="chip active">Selecionado</span></div>
+      </div>
+      <ErrorBox error={error} />
+      {msg && <div className="small" style={{ color: 'var(--ok)' }}>{msg}</div>}
+      <div className="row">
+        <button className="btn ghost" onClick={undo}>Desfazer</button>
+        <button className="btn ghost" onClick={systemTheme}>Tema do sistema</button>
+        <button className="btn primary grow" onClick={save}>Guardar</button>
       </div>
     </div>
   );

@@ -1,7 +1,5 @@
 // Demo data for a salon: named professionals, clients, 60 days of appointments, a promotion,
 // loyalty rewards and a gift card. Only for test/staging projects and the emulator.
-const fs = require('fs');
-const path = require('path');
 const { db, col, rows } = require('../src/firebase');
 const { hash } = require('../src/auth');
 const { today, addDays, addMinutes } = require('../src/util');
@@ -10,7 +8,7 @@ const { invalidateTenant } = require('../src/tenant');
 /** Positive modulo (JS % keeps the sign of negative numbers). */
 const mod = (a, n) => ((a % n) + n) % n;
 
-const PROS = [['Lina Romana', 'Estética facial', '#C9A54C'], ['Ana Matsinhe', 'Cabelo', '#B76E79'],
+const PROS = [['Paula Nhaca', 'Estética facial', '#8A5CF0'], ['Ana Matsinhe', 'Cabelo', '#B76E79'],
   ['Joana Cossa', 'Unhas', '#7FA7A0'], ['Celeste Mabunda', 'Massagem e corpo', '#8C7AB8']];
 const CLIENTS = ['Maria Sitoe', 'Fátima Nhantumbo', 'Teresa Macuácua', 'Rosa Tembe', 'Luísa Chissano',
   'Helena Mondlane', 'Sónia Bila', 'Graça Langa', 'Isabel Muianga', 'Carla Guambe'];
@@ -19,15 +17,12 @@ const CLIENTS = ['Maria Sitoe', 'Fátima Nhantumbo', 'Teresa Macuácua', 'Rosa T
 async function seedDemo(tid) {
   if (!(await col(tid, 'users').where('role', '==', 'client').limit(1).get()).empty) return console.log('Demo data already present.');
   const tz = 'Africa/Maputo';
-  const logo = path.join(__dirname, '..', '..', 'web', 'public', 'logo-mark.png');
-  if (fs.existsSync(logo)) {
-    await db.collection('tenants').doc(tid).set({ branding: { logo: `data:image/png;base64,${fs.readFileSync(logo).toString('base64')}` } }, { merge: true });
-  }
+  await db.collection('tenants').doc(tid).set({ paid_until: addDays(today(tz), 300) }, { merge: true }); // demo salon is "paid"
   // Replace the placeholder professional with named ones.
   const batch = db.batch();
   (await col(tid, 'professionals').get()).docs.forEach((d) => batch.delete(d.ref));
   PROS.forEach(([name, specialty, color]) => batch.set(col(tid, 'professionals').doc(), { name, specialty, color, active: true }));
-  batch.set(col(tid, 'promotions').doc(), { name: 'Dezembro dourado', description: '15% em todos os serviços de unhas', type: 'percent', value: 15, service_ids: [], weekdays: [], starts_on: addDays(today(tz), -5), ends_on: addDays(today(tz), 25), code: '', active: true });
+  batch.set(col(tid, 'promotions').doc(), { name: 'Mês das unhas', description: '15% em todos os serviços de unhas', type: 'percent', value: 15, service_ids: [], weekdays: [], starts_on: addDays(today(tz), -5), ends_on: addDays(today(tz), 25), code: '', active: true });
   batch.set(col(tid, 'rewards').doc(), { name: 'Manicure grátis', description: 'Troque os seus pontos por uma manicure', points_cost: 50, active: true });
   batch.set(col(tid, 'rewards').doc(), { name: 'Hidratação oferta', description: '', points_cost: 120, active: true });
   await batch.commit();

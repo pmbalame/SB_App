@@ -37,6 +37,6 @@ export const GIFT_METHOD = 'Vale-oferta';
 export const ROLE_LABEL = { admin: 'Administração', manager: 'Gestão / Receção', counter: 'Balcão (presencial)', client: 'Cliente' };
 export const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-/** URL-safe salon code: "Lina Romana Estética" -> "lina-romana-estetica" (same rule as the API). */
+/** URL-safe salon code: "Salão Bela Vista" -> "salao-bela-vista" (same rule as the API). */
 export const slugify = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);

@@ -1,4 +1,4 @@
-package mz.linaromana.estetica;
+package com.sbapp.salao;
 
 import com.getcapacitor.BridgeActivity;
 

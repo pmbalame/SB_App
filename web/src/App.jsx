@@ -34,6 +34,9 @@ import Promotions from './pages/admin/Promotions';
 import Gifts from './pages/admin/Gifts';
 import Branding from './pages/admin/Branding';
 import Assessment from './pages/admin/Assessment';
+import Billing from './pages/admin/Billing';
+import { hasFeature } from './tenant';
+import { UpgradeNotice } from './components/ui';
 
 const CLIENT_NAV = [
   { to: '/', label: 'Início', icon: '◈', end: true },
@@ -50,19 +53,26 @@ const MANAGER_NAV = [
   { to: '/gestao', label: 'Painel', icon: '◈', end: true },
   { to: '/gestao/agenda', label: 'Agenda', icon: '▦' },
   { to: '/gestao/clientes', label: 'Clientes', icon: '◉' },
-  { to: '/gestao/vales', label: 'Vales e prémios', short: 'Vales', icon: '❦' },
+  { to: '/gestao/vales', label: 'Vales e prémios', short: 'Vales', icon: '❦', feature: 'gifts' },
 ];
 const ADMIN_NAV = [
   ...MANAGER_NAV,
   { to: '/gestao/relatorios', label: 'Relatórios', icon: '▲', short: 'Relat.' },
   { to: '/gestao/servicos', label: 'Serviços e preços', short: 'Preços', icon: '✦' },
-  { to: '/gestao/promocoes', label: 'Promoções', icon: '%', desktopOnly: true },
+  { to: '/gestao/promocoes', label: 'Promoções', icon: '%', desktopOnly: true, feature: 'promotions' },
   { to: '/gestao/profissionais', label: 'Profissionais', icon: '❀', desktopOnly: true },
-  { to: '/gestao/avaliacao', label: 'Avaliação', icon: '★', desktopOnly: true },
+  { to: '/gestao/avaliacao', label: 'Avaliação', icon: '★', desktopOnly: true, feature: 'assessment' },
   { to: '/gestao/marca', label: 'Logótipo e cores', icon: '◐', desktopOnly: true },
   { to: '/gestao/utilizadores', label: 'Acessos', icon: '⚿', desktopOnly: true },
   { to: '/gestao/definicoes', label: 'Definições', icon: '⚙', desktopOnly: true },
+  { to: '/gestao/plano', label: 'Plano e faturação', icon: '◆', desktopOnly: true },
 ];
+
+/** Renders a page only when the salon's plan includes the feature; otherwise an upgrade notice. */
+function Gate({ feature, label, children }) {
+  const { tenant } = useTenant();
+  return hasFeature(tenant, feature) ? children : <div className="stack" style={{ maxWidth: 640 }}><h1>{label}</h1><UpgradeNotice feature={label} /></div>;
+}
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -97,17 +107,18 @@ export default function App() {
             <Route path="agenda" element={<Agenda />} />
             <Route path="clientes" element={<Clients />} />
             <Route path="clientes/:id" element={<ClientDetail />} />
-            <Route path="vales" element={<Gifts />} />
+            <Route path="vales" element={<Gate feature="gifts" label="Vales-oferta e recompensas"><Gifts /></Gate>} />
             {user.role === 'admin' && (
               <>
                 <Route path="relatorios" element={<Reports />} />
                 <Route path="servicos" element={<Services />} />
-                <Route path="promocoes" element={<Promotions />} />
+                <Route path="promocoes" element={<Gate feature="promotions" label="Promoções"><Promotions /></Gate>} />
                 <Route path="profissionais" element={<Professionals />} />
-                <Route path="avaliacao" element={<Assessment />} />
+                <Route path="avaliacao" element={<Gate feature="assessment" label="Questionário de avaliação"><Assessment /></Gate>} />
                 <Route path="marca" element={<Branding />} />
                 <Route path="utilizadores" element={<Team />} />
                 <Route path="definicoes" element={<Settings />} />
+                <Route path="plano" element={<Billing />} />
               </>
             )}
           </Route>
@@ -115,7 +126,7 @@ export default function App() {
         </Routes>
       ) : (
         <Routes>
-          <Route element={<><ClientNotifier /><Layout items={CLIENT_NAV} subtitle={tenant.branding.tagline || 'ESTÉTICA'} /></>}>
+          <Route element={<><ClientNotifier /><Layout items={CLIENT_NAV} subtitle={tenant.branding.tagline || 'SALÃO DE BELEZA'} /></>}>
             <Route index element={<ClientHome />} />
             <Route path="marcar" element={<Book />} />
             <Route path="ofertas" element={<Offers />} />

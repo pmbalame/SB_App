@@ -3,6 +3,7 @@ const router = require('express').Router();
 const { db, col, rows, withId } = require('../firebase');
 const { requireAuth, requireRole, hash } = require('../auth');
 const { createUser } = require('../provision');
+const { checkLimit, hasFeature } = require('../tenant');
 const { HttpError, check, normLogin, today, addDays, localNow } = require('../util');
 
 router.use(requireAuth);
@@ -96,10 +97,14 @@ router.get('/staff', requireRole('admin'), async (req, res) => {
   res.json(list.map(({ password_hash, ...u }) => u).sort((a, b) => a.name.localeCompare(b.name))); // eslint-disable-line no-unused-vars
 });
 
+/** Active admin + manager accounts (the counter account doesn't count towards the plan limit). */
+const staffCount = async (tid) => rows(await col(tid, 'users').where('role', 'in', ['admin', 'manager']).get()).filter((u) => u.active).length;
+
 /** Creates a team account: role "admin" (owner, full access) or "manager" (runs the agenda). */
 router.post('/staff', requireRole('admin'), async (req, res) => {
   const b = req.body;
   check(b.password?.length >= 6, 'Palavra-passe com pelo menos 6 caracteres.');
+  checkLimit(req.tenant, 'staff', await staffCount(req.tid));
   const u = await createUser(req.tid, { name: b.name, phone: b.phone, email: b.email, password: b.password, role: b.role === 'admin' ? 'admin' : 'manager' });
   res.status(201).json({ id: u.id });
 });
@@ -112,6 +117,7 @@ router.put('/staff/:id', requireRole('admin'), async (req, res) => {
   const b = req.body;
   check(!(u.id === req.user.id && (b.active === false || (b.role && b.role !== 'admin'))), 'Não pode desativar nem despromover a sua própria conta.');
   check(!b.password || b.password.length >= 6, 'Palavra-passe com pelo menos 6 caracteres.');
+  if (b.active && !u.active && u.role !== 'counter') checkLimit(req.tenant, 'staff', await staffCount(req.tid));
   const role = u.role === 'counter' ? 'counter' : b.role ? (b.role === 'admin' ? 'admin' : 'manager') : u.role;
   await ref.update({
     name: b.name || u.name, email: b.email ?? u.email, role,
@@ -180,7 +186,8 @@ router.get('/reports', requireRole('admin'), async (req, res) => {
   const done = all.filter((a) => a.status === 'concluido');
   const rated = done.filter((a) => a.rating);
   const questions = req.tenant.assessment.questions || [];
-  res.json({
+  const full = hasFeature(req.tenant, 'reports'); // basic plan: totals and daily revenue only
+  res.json({ limited: !full,
     from, to: addDays(to, -1),
     totals: {
       done: done.length, revenue: done.reduce((s, a) => s + (a.price || 0), 0),
@@ -190,17 +197,18 @@ router.get('/reports', requireRole('admin'), async (req, res) => {
       walk_ins: all.filter((a) => a.channel === 'balcao').length, app_bookings: all.filter((a) => a.channel === 'app').length,
     },
     by_day: groupBy(done, (a) => a.date, (a) => ({ day: a.date })).sort((a, b) => a.day.localeCompare(b.day)),
-    by_service: groupBy(done, (a) => a.service_id, (a) => ({ name: a.service_name })),
-    by_professional: groupBy(done, (a) => a.professional_id, (a) => ({ name: a.professional_name, color: a.professional_color })),
-    by_payment: groupBy(done, (a) => a.payment_method || 'Não indicado', (a) => ({ method: a.payment_method || 'Não indicado' })),
-    by_promotion: groupBy(done.filter((a) => a.promotion_id), (a) => a.promotion_id, (a) => ({ name: a.promotion_name })),
+    by_service: full && groupBy(done, (a) => a.service_id, (a) => ({ name: a.service_name })),
+    by_professional: full && groupBy(done, (a) => a.professional_id, (a) => ({ name: a.professional_name, color: a.professional_color })),
+    by_payment: full && groupBy(done, (a) => a.payment_method || 'Não indicado', (a) => ({ method: a.payment_method || 'Não indicado' })),
+    by_promotion: full && groupBy(done.filter((a) => a.promotion_id), (a) => a.promotion_id, (a) => ({ name: a.promotion_name })),
     lost: { cancelled: all.filter((a) => a.status === 'cancelado').length, no_show: all.filter((a) => a.status === 'faltou').length },
     assessment: questions.filter((q) => q.type === 'stars').map((q) => {
       const v = rated.map((a) => a.answers?.[q.id]).filter((x) => typeof x === 'number');
       return { id: q.id, label: q.label, n: v.length, avg: v.length ? Math.round((v.reduce((s, x) => s + x, 0) / v.length) * 10) / 10 : null };
     }),
-    reviews: rated.filter((a) => a.review).sort((a, b) => b.start_at.localeCompare(a.start_at)).slice(0, 20)
+    reviews: full && rated.filter((a) => a.review).sort((a, b) => b.start_at.localeCompare(a.start_at)).slice(0, 20)
       .map((a) => ({ id: a.id, client_name: a.client_name, service_name: a.service_name, rating: a.rating, review: a.review, date: a.date })),
+    ...(full ? {} : { by_service: [], by_professional: [], by_payment: [], by_promotion: [], reviews: [] }),
   });
 });
 

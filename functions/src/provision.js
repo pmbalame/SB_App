@@ -3,7 +3,7 @@
 const { db, col, FieldValue } = require('./firebase');
 const { hash } = require('./auth');
 const { HttpError, normLogin, slugify, addDays, today } = require('./util');
-const { DEFAULT_SETTINGS, DEFAULT_BRANDING, DEFAULT_ASSESSMENT, invalidateTenant } = require('./tenant');
+const { DEFAULT_SETTINGS, DEFAULT_ASSESSMENT, invalidateTenant } = require('./tenant');
 
 const STARTER_SERVICES = [
   ['Corte e escova', 'Cabelo', 1000, 60], ['Escova', 'Cabelo', 600, 45], ['Coloração', 'Cabelo', 2500, 120],
@@ -58,9 +58,10 @@ async function createTenant({ slug, name, owner, plan = 'trial', status = 'activ
     tx.set(ref, {
       name, status, plan, created_at: new Date().toISOString(), owner_email: owner.email || '',
       trial_ends: plan === 'trial' ? addDays(today(timezone), trialDays) : '',
+      paid_until: '', setup_paid: false, upgrade_request: null,
       custom_domain: '', domain_verified: false,
       settings: { ...DEFAULT_SETTINGS, salon_name: name, ...(currency && { currency }), ...(timezone && { timezone }) },
-      branding: { ...DEFAULT_BRANDING },
+      branding: {}, // only the salon's own overrides; defaults come from the platform
       assessment: { ...DEFAULT_ASSESSMENT },
     });
     const admin = createUserTx(tx, tid, { ...owner, role: 'admin' });
@@ -78,7 +79,7 @@ async function seedCatalog(tid) {
   const batch = db.batch();
   STARTER_SERVICES.forEach(([name, category, price, duration_min]) =>
     batch.set(col(tid, 'services').doc(), { name, category, description: '', price, duration_min, active: true }));
-  batch.set(col(tid, 'professionals').doc(), { name: 'Profissional 1', specialty: '', color: '#C9A54C', active: true });
+  batch.set(col(tid, 'professionals').doc(), { name: 'Profissional 1', specialty: '', color: '#8A5CF0', active: true });
   batch.set(col(tid, 'meta').doc('counters'), { created: FieldValue.serverTimestamp() }, { merge: true });
   await batch.commit();
 }
