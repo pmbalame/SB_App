@@ -1,112 +1,195 @@
-# Lina Romana Estética — Aplicação Web e Android
+# SB App — salon booking SaaS (Firebase)
 
-Sistema de marcações e gestão do salão, com **histórico para cada cliente** e **controlo em tempo real** para a gestão.
-Um só servidor serve a aplicação web (que também se instala no telemóvel) e a app Android.
+Multi-salon booking and management platform. Each **salon (tenant)** has its own logo, colors, prices,
+promotions, gift cards, loyalty rewards, post-service assessment, team and domain.
+The first salon is **Lina Romana Estética**.
 
-## O que faz
+- **Web app** (also installable as a PWA) on Firebase Hosting
+- **Android app** (Capacitor) for clients and staff
+- **API**: one Cloud Function (`api`, Express) + **Firestore** + **Firebase Auth**
+- **Real time**: Firestore listeners on small "pulse" documents (no socket server)
 
-### Para as clientes (web e Android)
-- **Criar conta** com o número de telefone. Se a cliente já foi atendida no salão, o histórico aparece ao criar conta com o mesmo número.
-- **Marcar em 4 passos**: serviço → profissional (ou "sem preferência") → dia e hora livres → confirmar. Só aparecem horários realmente livres, e a lista atualiza-se sozinha se outra pessoa ocupar um horário.
-- **Próximas marcações**, com a possibilidade de cancelar.
-- **Histórico completo**: serviços, datas, profissional, valores, total gasto e avaliação de cada serviço (1–5 estrelas).
-- **Pontos de fidelização**, atribuídos automaticamente quando um serviço é concluído.
-- **Notificações** quando o salão confirma, inicia ou conclui uma marcação.
+## Roles
 
-### Para a gestão
-- **Painel em tempo real**: faturação do dia e do mês, marcações do dia, quem está em atendimento, atrasos, pedidos por confirmar e aniversários. Uma nova marcação faz soar um aviso e aparece de imediato, sem atualizar a página.
-- **Agenda por profissional**, com estados *Pendente → Confirmado → Em atendimento → Concluído* (ou *Cancelado* / *Faltou*), alteração de hora, preço, profissional e método de pagamento (Numerário, M-Pesa, e-Mola, Cartão, Transferência).
-- **Marcações ao balcão**: para uma cliente existente ou nova, só com nome e telefone.
-- **Ficha da cliente**: visitas, total gasto, serviço preferido, faltas, avaliação média, notas internas (alergias, preferências) e histórico completo.
-- **Relatórios** (só a administração): faturação diária, por serviço, por profissional e por método de pagamento, ticket médio, satisfação, faltas, e exportação para Excel (CSV).
-- **Serviços e preços**, **profissionais**, **acessos da equipa** (Administração ou Receção) e **definições** (horário, dias encerrados, moeda, pontos).
-
-Perfis de acesso:
-| Perfil | Acesso |
-|---|---|
-| Administração | Tudo |
-| Receção | Painel, Agenda, Clientes |
-| Cliente | A sua conta, marcações e histórico |
-
-## Estrutura
-
-```
-server/   API Node.js (Express + SQLite + Socket.IO para o tempo real)
-web/      Aplicação React (PWA) + projeto Android (Capacitor) em web/android
-.github/  Compilação automática do APK Android no GitHub
-Dockerfile  Imagem pronta para alojar o servidor
-```
-
-## Experimentar no computador
-
-São precisos **Node.js 22.13 ou superior** (a base de dados SQLite vem incluída no Node.js; não é preciso instalar nem compilar mais nada, também no Windows).
-
-```bash
-cd server && npm install && npm run demo
-```
-
-```bash
-cd web && npm install && npm run build
-```
-
-```bash
-cd server && npm start
-```
-
-Abra http://localhost:3000.
-- **Gestão**: telefone `840000000`, palavra-passe `admin123` (altere-a logo, em *Acessos*).
-- **Cliente de demonstração**: telefone `841000000`, palavra-passe `cliente123`.
-
-`npm run demo` cria clientes e marcações fictícios para experimentar. Num salão real, use `npm run seed`, que cria só os serviços e as profissionais iniciais. Depois edite-os na própria aplicação.
-
-Para desenvolver com recarregamento automático, deixe o servidor a correr e use `cd web && npm run dev` (http://localhost:5173).
-
-## Colocar em produção
-
-O servidor tem de estar acessível na internet, de preferência com **HTTPS**, para que a app Android e as clientes se liguem a ele.
-
-Com Docker, em qualquer VPS:
-
-```bash
-docker build -t lina-romana .
-```
-
-```bash
-docker run -d --name lina-romana -p 3000:3000 -v lina-dados:/data \
-  -e JWT_SECRET="uma-frase-longa-e-secreta" \
-  -e ADMIN_PHONE="84xxxxxxx" -e ADMIN_PASSWORD="palavra-passe-forte" \
-  lina-romana
-```
-
-Depois coloque um domínio com HTTPS à frente (por exemplo com Caddy ou Nginx).
-
-| Variável | Para quê | Por omissão |
+| Role | Who | Can do |
 |---|---|---|
-| `JWT_SECRET` | Segredo das sessões. **Obrigatório mudar.** | valor de teste |
-| `ADMIN_PHONE` / `ADMIN_PASSWORD` | Primeira conta de administração | `840000000` / `admin123` |
-| `DB_PATH` | Ficheiro da base de dados | `server/data/salao.db` |
-| `TZ` | Fuso horário do salão | `Africa/Maputo` |
-| `PORT` | Porta | `3000` |
+| `superadmin` | SaaS owner (`/plataforma`) | Create/suspend salons, plans, platform domain settings, map custom domains, support access to any salon |
+| `admin` | Salon owner | Everything in the salon: reports, services & prices, promotions, gift cards & rewards, logo & colors, assessment questions, team, settings, domain request |
+| `manager` | Receptionist / manager | Dashboard, agenda (confirm, start, complete, payments, reschedule), clients, gift cards. **Cannot create bookings.** |
+| `counter` | Shared walk-in account, login **`balcao`** | Books clients who come to the salon or call (people who don't use apps): find client by phone or create one, then the same 4 booking steps. Large buttons. |
+| `client` | Salon clients | Book, cancel, history, assessment after the service, promotions, gift cards, points/rewards |
 
-**Cópias de segurança:** toda a informação está num único ficheiro SQLite (`salao.db`). Basta copiá-lo regularmente.
+Only **clients** (for themselves) and the **counter** create bookings. Bookings from the counter are confirmed
+immediately; app bookings are "pending" unless the salon turns on *auto-confirm*.
 
-## App Android
+## Features per salon (admin)
 
-O projeto Android já está criado em `web/android`, com o logótipo como ícone e o ecrã inicial em preto e dourado.
+- **Branding**: logo upload (resized in the browser, stored on the salon), primary/accent/background colors, tagline. Applied live to every device.
+- **Services & prices**, **professionals**, opening hours, closed days, time zone, currency, accepted payment methods.
+- **Promotions (sales)**: % or fixed discount, per service, date range, weekdays, optional promo code. The best promotion is applied automatically and shown to clients.
+- **Gifts**: gift cards ("vales-oferta") with a code and balance — pay a service with *Vale-oferta* (balance refunded if the completion is undone); loyalty **rewards** clients exchange for points.
+- **Assessment after the service**: configurable questionnaire (stars or text) + overall rating and comment; results and comments in Reports.
+- **Domain**: salon link `https://<site>/s/<salon-code>`, optional `<code>.<base-domain>` subdomain, own domain request (activated by the platform admin).
+- **Reports**: revenue by day/service/professional/payment, discounts, promotions used, app vs walk-in bookings, assessment averages, CSV export.
 
-**Opção A — automática (sem instalar nada):** coloque o projeto num repositório GitHub e crie a variável `API_URL` com o endereço do servidor (*Settings → Secrets and variables → Actions → Variables*). Em *Actions → App Android → Run workflow*, o GitHub compila o APK, que fica disponível para descarregar no fim.
+## Project layout
 
-**Opção B — no computador, com o Android Studio:**
-
-```bash
-cd web && echo "VITE_API_URL=https://o-seu-dominio" > .env && npm run android:sync && npm run android:open
+```
+functions/            API (Cloud Function "api")
+  src/app.js          Express app and route mounting
+  src/tenant.js       salon defaults, loading, X-Tenant middleware
+  src/auth.js         roles, custom tokens, ID-token verification
+  src/provision.js    create salons/users (logins are unique per salon)
+  src/pricing.js      promotions and price quotes
+  src/realtime.js     "pulse" documents for live refresh
+  src/routes/*.js     public, auth, catalog, appointments, marketing, management, platform
+  scripts/bootstrap.js  first super admin + platform config + first salon (idempotent)
+  scripts/demo.js       demo data (staging / emulator only)
+  test/api.test.js      end-to-end API tests on the emulators
+web/                  React app + Android project (web/android)
+  src/tenant.jsx      which salon, branding
+  src/auth.jsx        session (Firebase Auth custom token)
+  src/realtime.js     Firestore listeners
+  src/pages/          client/, counter/, admin/, platform/
+firebase.json         Hosting (+ /api rewrite), Functions, Firestore, emulators
+firestore.rules       clients can only read their "pulse" docs; everything else goes through the API
+.github/workflows/    ci.yml (tests), deploy.yml (Firebase), android.yml (test APK)
 ```
 
-No Android Studio, use *Build → Generate Signed App Bundle / APK* para publicar na Google Play.
+### Data model (Firestore)
 
-A versão web também se instala no Android sem a Play Store: abra o site no Chrome e escolha *Adicionar ao ecrã principal*.
+```
+platform/config                       app name, base domain, public URL, self-signup, defaults
+platform_admins/{id}                  super admins (email + bcrypt hash)
+domains/{host}                        custom domain -> tenant_id
+tenants/{tid}                         settings, branding, assessment, plan, status, custom_domain
+tenants/{tid}/users/{id}              admin | manager | counter | client (+ points, visits, total_spent)
+tenants/{tid}/logins/{phone}          unique login -> user id
+tenants/{tid}/services|professionals|promotions|rewards|reward_redemptions
+tenants/{tid}/appointments/{id}       denormalized names, date, start_at/end_at (salon local time), price, discount, channel
+tenants/{tid}/gift_cards/{CODE}       value, balance, status, redemptions
+tenants/{tid}/day_locks/{date}        serializes bookings of one day (no double booking)
+tenants/{tid}/pulse/{staff|public|u_<id>}  real-time signals
+```
 
-## Notas técnicas
-- As horas são guardadas na hora local do salão (`TZ`). O horário de funcionamento e os dias encerrados configuram-se em *Definições*.
-- O sistema impede marcações sobrepostas para a mesma profissional. Com "sem preferência", atribui automaticamente uma profissional livre.
-- Pontos: por omissão, 1 ponto por cada 100 MT de serviço concluído (configurável). Se a conclusão de um serviço for anulada, os pontos são retirados.
+## Local development (emulators)
+
+Needs **Node.js 22** and **Java 25+** (Firestore emulator).
+
+```bash
+npm i -g firebase-tools
+```
+
+```bash
+cd functions && npm ci && cd ../web && npm ci
+```
+
+Run the tests (starts Firestore + Auth emulators):
+
+```bash
+cd functions && npm test
+```
+
+Run the whole stack:
+
+```bash
+cd web && VITE_USE_EMULATORS=true npm run build && cd .. && firebase emulators:start --project demo-sbapp
+```
+
+In another terminal, create the demo salon and data:
+
+```bash
+cd functions && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-sbapp node scripts/bootstrap.js --demo
+```
+
+Open http://127.0.0.1:5000/s/lina-romana
+
+| Account | Login | Password |
+|---|---|---|
+| Salon admin | `840000000` | `admin123` |
+| Counter (walk-ins) | `balcao` | `balcao123` |
+| Demo client | `841000000` | `cliente123` |
+| Platform (http://127.0.0.1:5000/plataforma) | `admin@sbapp.local` | `superadmin123` |
+
+For hot reload use `cd web && VITE_USE_EMULATORS=true npm run dev` (http://localhost:5173) while the emulators run.
+
+## Deploy to Firebase
+
+Branches: **`staging`** → staging project (testing), **`master`** → production. Merge to `master` through pull requests.
+
+### 1. Create the Firebase projects (once)
+
+For each environment (e.g. `sb-app-staging` and `sb-app-prod`) in https://console.firebase.google.com:
+
+1. **Create project** and switch to the **Blaze** (pay-as-you-go) plan — required for Cloud Functions. Small salons normally stay inside the free quota; set a budget alert.
+2. **Build → Firestore Database → Create database** (production mode). Location: `africa-south1` (Johannesburg) or `eur3`.
+3. **Build → Authentication → Get started** (no sign-in provider needs to be enabled; the app uses custom tokens).
+4. **Project settings → Your apps → Add app → Web** (any name). The APK pipeline reads this config.
+5. Allow the API to sign login tokens — in Google Cloud Shell (top-right of console.cloud.google.com):
+
+   ```bash
+   gcloud services enable iamcredentials.googleapis.com --project PROJECT_ID
+   ```
+
+   ```bash
+   SA=$(gcloud projects describe PROJECT_ID --format='value(projectNumber)')-compute@developer.gserviceaccount.com && gcloud iam service-accounts add-iam-policy-binding $SA --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator --project PROJECT_ID
+   ```
+
+6. **Service account for GitHub**: console.cloud.google.com → IAM → Service accounts → Create, with roles
+   *Firebase Admin*, *Cloud Functions Admin*, *Cloud Run Admin*, *Service Account User*, *Artifact Registry Administrator*,
+   *Cloud Build Editor*, *Firebase Hosting Admin*, *API Keys Viewer*. Then **Keys → Add key → JSON** and download it.
+
+### 2. Configure GitHub (once)
+
+Repository → **Settings → Secrets and variables → Actions**:
+
+| Type | Name | Value |
+|---|---|---|
+| Variable | `FIREBASE_PROJECT_STAGING` | staging project id |
+| Variable | `FIREBASE_PROJECT_PROD` | production project id |
+| Variable | `SEED_DEMO` | `true` to fill staging with demo data (optional) |
+| Variable | `APP_TENANT` | salon opened by the APK (default `lina-romana`) |
+| Secret | `FIREBASE_SERVICE_ACCOUNT_STAGING` | content of the staging JSON key |
+| Secret | `FIREBASE_SERVICE_ACCOUNT_PROD` | content of the production JSON key |
+| Secret | `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | first platform admin |
+| Secret | `ADMIN_PHONE` / `ADMIN_PASSWORD` | first Lina Romana admin |
+| Secret | `COUNTER_PASSWORD` | password of the `balcao` account |
+
+### 3. Deploy
+
+Push to `staging` (or run **Actions → Deploy → Run workflow**). The workflow builds, deploys Hosting + the `api` function +
+Firestore rules, then creates the first accounts (only if missing). The site is at `https://<project-id>.web.app`.
+
+Manual deploy from a computer: `firebase login`, then `cd web && npm run build && cd .. && firebase deploy --project staging`.
+
+### Region
+
+The function runs in `europe-west1`. To change it, edit `functions/index.js` **and** the rewrite in `firebase.json`.
+
+### Custom domains
+
+1. Platform admin sets the **base domain** in `/plataforma → Configuração` (optional) and maps salon domains in **Domínios**.
+2. Add the same domain in **Firebase Console → Hosting → Add custom domain**, create the DNS records it shows; HTTPS is automatic.
+3. Visitors on that domain open the right salon automatically. Without a domain, salons use `https://<site>/s/<salon-code>`.
+
+## Android test version (APK)
+
+After every successful staging deploy, **Actions → Android APK** builds a debug APK connected to the staging project and
+publishes it on the release page **"Teste Android (staging)"** (`https://github.com/<owner>/<repo>/releases/tag/apk-staging`).
+Send that link to testers: on an Android phone they open it, tap the `.apk` and allow "install unknown apps".
+It can also be built by hand: **Actions → Android APK → Run workflow** (choose staging or production).
+
+Local build (Android Studio / SDK installed): fill `web/.env.production.local` (see `web/.env.example`), then
+`cd web && npm run android:apk` → `web/android/app/build/outputs/apk/debug/app-debug.apk`.
+
+For Google Play, build a signed App Bundle in Android Studio (*Build → Generate Signed App Bundle*).
+
+## Notes for developers
+
+- Every API call sends `X-Tenant: <salon-code>` and `Authorization: Bearer <Firebase ID token>`. The server re-reads the
+  user document on each call, so deactivations and role changes apply immediately.
+- Custom claims: `tid`, `role`, `member_id` (`user_id` is reserved by Firebase).
+- Times are stored as salon-local strings `YYYY-MM-DDTHH:MM`; "now" is computed with the salon's `timezone`.
+- Queries filter on one field and the rest in memory, so no composite indexes are needed. Client search loads the salon's
+  clients (fine for a few thousand per salon); move to a search service if a salon grows much larger.
+- Logos are data URLs (≤ ~300 KB) on the salon document; move to Cloud Storage if you need bigger images.

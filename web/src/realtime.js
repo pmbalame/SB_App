@@ -1,28 +1,45 @@
+// Real-time refresh: listens to the salon's "pulse" documents in Firestore. The API bumps them on
+// every change; each change calls the registered handlers with (event, payload).
 import { useEffect, useRef, useState } from 'react';
-import { io } from 'socket.io-client';
-import { API_URL, getToken } from './api';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { firebase } from './firebase';
 
-let socket = null;
 const listeners = new Set();
 const statusListeners = new Set();
+let unsubs = [];
 let connected = false;
 
-export function connectRealtime() {
-  if (socket || !getToken()) return;
-  socket = io(API_URL || undefined, { auth: { token: getToken() }, transports: ['websocket', 'polling'] });
-  const setConn = (v) => { connected = v; statusListeners.forEach((f) => f(v)); };
-  socket.on('connect', () => setConn(true));
-  socket.on('disconnect', () => setConn(false));
-  socket.onAny((event, payload) => listeners.forEach((f) => f(event, payload)));
-}
-export function disconnectRealtime() {
-  socket?.disconnect();
-  socket = null;
-  connected = false;
-  statusListeners.forEach((f) => f(false));
+/** Updates the "Tempo real" indicator for every component that shows it. */
+const setConn = (v) => { connected = v; statusListeners.forEach((f) => f(v)); };
+
+/**
+ * Starts listening for a signed-in user. Staff and the counter follow "staff"; clients follow
+ * their own "u_<id>" doc; everyone follows "public" (branding/catalog changes).
+ */
+export async function connectRealtime(tenantId, user) {
+  disconnectRealtime();
+  if (!tenantId || !user || user.superadmin) return;
+  const { db } = await firebase();
+  const docs = [user.role === 'client' ? `u_${user.id}` : 'staff', 'public'];
+  unsubs = docs.map((id) => {
+    let first = true;
+    return onSnapshot(doc(db, 'tenants', tenantId, 'pulse', id), (snap) => {
+      setConn(true);
+      if (first) { first = false; return; } // initial state, not a change
+      const d = snap.data();
+      if (d) listeners.forEach((f) => f(d.event, d.payload || {}));
+    }, () => setConn(false));
+  });
 }
 
-/** Chama `handler(event, payload)` em cada evento recebido do servidor. */
+/** Stops all listeners (logout). */
+export function disconnectRealtime() {
+  unsubs.forEach((u) => u());
+  unsubs = [];
+  setConn(false);
+}
+
+/** Calls `handler(event, payload)` on each real-time event while the component is mounted. */
 export function useRealtime(handler) {
   const ref = useRef(handler);
   ref.current = handler;
@@ -32,6 +49,8 @@ export function useRealtime(handler) {
     return () => listeners.delete(f);
   }, []);
 }
+
+/** True while the real-time connection is up. */
 export function useConnected() {
   const [c, setC] = useState(connected);
   useEffect(() => { statusListeners.add(setC); return () => statusListeners.delete(setC); }, []);

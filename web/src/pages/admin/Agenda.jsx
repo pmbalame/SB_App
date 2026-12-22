@@ -3,15 +3,15 @@ import { api } from '../../api';
 import { addDays, fmtDate, money, STATUS, todayStr } from '../../format';
 import { useRealtime } from '../../realtime';
 import { ErrorBox, StatusBadge, useLoad } from '../../components/ui';
-import { AppointmentModal, NewAppointmentModal } from './AppointmentModal';
+import { AppointmentModal } from './AppointmentModal';
 
+/** Day agenda in one column per professional. Bookings come from clients (app) and the counter. */
 export default function Agenda() {
   const [date, setDate] = useState(todayStr());
   const [hideCancelled, setHideCancelled] = useState(true);
   const appts = useLoad(() => api(`/appointments?from=${date}&to=${addDays(date, 1)}`), [date]);
   const pros = useLoad(() => api('/professionals'));
   const [open, setOpen] = useState(null);
-  const [creating, setCreating] = useState(false);
   useRealtime((e, p) => {
     if (e === 'appointment' && p.appointment.start_at.slice(0, 10) === date) appts.reload();
     if (e === 'catalog') pros.reload();
@@ -24,7 +24,7 @@ export default function Agenda() {
     <div className="stack">
       <div className="row between">
         <h1 style={{ margin: 0 }}>Agenda</h1>
-        <button className="btn primary" onClick={() => setCreating(true)}>+ Nova marcação</button>
+        <span className="small muted">Marcações feitas pelas clientes na app e pelo balcão</span>
       </div>
       <div className="row">
         <button className="btn sm" onClick={() => setDate(addDays(date, -1))}>‹</button>
@@ -48,7 +48,7 @@ export default function Agenda() {
                 <div key={a.id} className={`appt ${a.status}`} style={{ borderLeftColor: p.color }} onClick={() => setOpen(a)}>
                   <div className="row between"><span className="t">{a.start_at.slice(11)}–{a.end_at.slice(11)}</span><StatusBadge status={a.status} /></div>
                   <div><b>{a.client_name}</b></div>
-                  <div className="small muted">{a.service_name} · {money(a.price)}</div>
+                  <div className="small muted">{a.service_name} · {money(a.price)}{a.channel === 'balcao' ? ' · balcão' : ''}</div>
                   {a.client_notes && <div className="small">💬 {a.client_notes}</div>}
                 </div>
               ))}
@@ -58,7 +58,6 @@ export default function Agenda() {
       </div>
       <div className="small muted">Estados: {Object.values(STATUS).join(' → ')}</div>
       {open && <AppointmentModal appt={open} onClose={() => setOpen(null)} onSaved={appts.reload} />}
-      {creating && <NewAppointmentModal defaultDate={date} onClose={() => setCreating(false)} onSaved={appts.reload} />}
     </div>
   );
 }

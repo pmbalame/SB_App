@@ -1,6 +1,6 @@
 // Service worker simples: guarda a "casca" da aplicação para abrir rapidamente e funcionar sem rede.
 // Os pedidos à API vão sempre à rede (dados em tempo real).
-const CACHE = 'lina-romana-v1';
+const CACHE = 'sb-app-v2';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/logo-192.png', '/logo-mark.png'])));
   self.skipWaiting();
@@ -11,7 +11,7 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.startsWith('/api') || url.pathname.startsWith('/socket.io')) return;
+  if (e.request.method !== 'GET' || url.pathname.startsWith('/api') || url.pathname.startsWith('/__/')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

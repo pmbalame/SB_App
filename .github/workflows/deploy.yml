@@ -1,0 +1,73 @@
+# Deploys to Firebase: branch "staging" -> staging project, branch "master" -> production project.
+# After a staging deploy it builds the test APK (see android.yml).
+#
+# One-time setup (Settings > Secrets and variables > Actions):
+#   Variables: FIREBASE_PROJECT_STAGING, FIREBASE_PROJECT_PROD   (Firebase project ids)
+#              SEED_DEMO=true (optional, fills staging with demo data)
+#   Secrets:   FIREBASE_SERVICE_ACCOUNT_STAGING, FIREBASE_SERVICE_ACCOUNT_PROD (service-account JSON keys)
+#              SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD, ADMIN_PHONE, ADMIN_PASSWORD, COUNTER_PASSWORD (first accounts)
+name: Deploy
+
+on:
+  push:
+    branches: [staging, master]
+  workflow_dispatch:
+
+concurrency: deploy-${{ github.ref_name }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'master' && 'production' || 'staging' }}
+    outputs:
+      project: ${{ steps.env.outputs.project }}
+      deployed: ${{ steps.env.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick Firebase project
+        id: env
+        env:
+          SA_STAGING: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+          SA_PROD: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROD }}
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "master" ]; then P="${{ vars.FIREBASE_PROJECT_PROD }}"; SA="$SA_PROD"; else P="${{ vars.FIREBASE_PROJECT_STAGING }}"; SA="$SA_STAGING"; fi
+          if [ -z "$P" ] || [ -z "$SA" ]; then
+            echo "::warning::Firebase project or service account not configured for ${GITHUB_REF_NAME}; skipping deploy. See README > Deploy."
+            echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          echo "project=$P" >> "$GITHUB_OUTPUT"; echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.env.outputs.ok == 'true'
+        with: { node-version: 22 }
+      - name: Install and build
+        if: steps.env.outputs.ok == 'true'
+        run: |
+          (cd functions && npm ci)
+          (cd web && npm ci && npm run build)
+      - name: Deploy hosting, functions and Firestore rules
+        if: steps.env.outputs.ok == 'true'
+        run: npx --yes firebase-tools deploy --only hosting,functions,firestore --project "${{ steps.env.outputs.project }}" --non-interactive --force
+      - name: Create first accounts (idempotent)
+        if: steps.env.outputs.ok == 'true'
+        working-directory: functions
+        env:
+          GCLOUD_PROJECT: ${{ steps.env.outputs.project }}
+          SUPERADMIN_EMAIL: ${{ secrets.SUPERADMIN_EMAIL }}
+          SUPERADMIN_PASSWORD: ${{ secrets.SUPERADMIN_PASSWORD }}
+          ADMIN_PHONE: ${{ secrets.ADMIN_PHONE }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          COUNTER_PASSWORD: ${{ secrets.COUNTER_PASSWORD }}
+          APP_URL: https://${{ steps.env.outputs.project }}.web.app
+        run: node scripts/bootstrap.js ${{ github.ref_name != 'master' && vars.SEED_DEMO == 'true' && '--demo' || '' }}
+
+  apk:
+    needs: deploy
+    if: needs.deploy.outputs.deployed == 'true' && github.ref_name == 'staging'
+    uses: ./.github/workflows/android.yml
+    with:
+      environment: staging
+    secrets: inherit
+    permissions:
+      contents: write

@@ -201,3 +201,17 @@ tr.click:hover td { background: var(--card-2); }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }
 .hero-points { font-family: var(--serif); font-size: 2.4rem; line-height: 1; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
+
+/* ---------- SaaS additions ---------- */
+.spinner { width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--gold); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.promo-tag { color: var(--gold-2); font-weight: 600; }
+.promo-banner { display: block; border-color: var(--gold); background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 22%, var(--card)), var(--card)); color: var(--text); }
+.more-sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; padding: 1rem 1rem calc(70px + env(safe-area-inset-bottom)); }
+.more-sheet .nav { width: 100%; }
+/* Larger touch targets and text for the walk-in counter (users less used to apps). */
+.big-ui { font-size: 1.08rem; }
+.big-ui .btn, .big-ui .chip { min-height: 52px; font-size: 1.05rem; padding-left: 1.1rem; padding-right: 1.1rem; }
+.big-ui input, .big-ui select, .big-ui textarea { min-height: 52px; font-size: 1.1rem; }
+.big-ui .service-card { padding: 1.2rem; }
+code { background: var(--card-2); padding: 0 .35em; border-radius: 6px; }

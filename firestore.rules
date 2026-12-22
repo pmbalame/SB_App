@@ -1,0 +1,19 @@
+rules_version = '2';
+// All business data is read and written by the API (Cloud Function "api" using the Admin SDK,
+// which is not subject to these rules). Browsers/apps get NO direct access, except listening to
+// small "pulse" documents that tell them when to refresh (real-time updates).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /tenants/{tid}/pulse/{doc} {
+      allow read: if request.auth != null
+        && request.auth.token.tid == tid
+        && (doc == 'public'
+            || (doc == 'staff' && request.auth.token.role in ['admin', 'manager', 'counter'])
+            || doc == 'u_' + request.auth.token.member_id);
+      allow write: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -3,8 +3,7 @@
   "appName": "Lina Romana",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#0b0b0b",
-    "allowMixedContent": true
+    "backgroundColor": "#0b0b0b"
   },
   "plugins": {
     "LocalNotifications": {
@@ -12,7 +11,6 @@
     }
   },
   "server": {
-    "cleartext": true,
     "androidScheme": "https"
   }
 }

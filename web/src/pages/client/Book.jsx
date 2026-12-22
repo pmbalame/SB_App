@@ -5,9 +5,13 @@ import { useAuth } from '../../auth';
 import { addDays, dayNum, fmtDate, fmtDuration, money, monthShort, todayStr, weekdayShort } from '../../format';
 import { notify } from '../../notify';
 import { useRealtime } from '../../realtime';
-import { ErrorBox, Field, useLoad } from '../../components/ui';
+import { ErrorBox, Field, Price, useLoad } from '../../components/ui';
 
-export default function Book() {
+/**
+ * 4-step booking: service -> professional -> day/time -> confirm.
+ * Used by clients (for themselves) and by the counter (pass `client` = { id } or { new_client }).
+ */
+export default function Book({ client, onDone, big = false }) {
   const nav = useNavigate();
   const { settings } = useAuth();
   const services = useLoad(() => api('/services'));
@@ -18,10 +22,14 @@ export default function Book() {
   const [date, setDate] = useState(null);
   const [time, setTime] = useState(null);
   const [notes, setNotes] = useState('');
+  const [code, setCode] = useState('');
+  const [price, setPrice] = useState(null);
   const [slots, setSlots] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const counter = !!client;
 
+  // Next 21 open days (closed weekdays skipped). The counter can also book for today.
   const days = useMemo(() => {
     const closed = settings?.closed_weekdays || [];
     const out = [];
@@ -32,6 +40,7 @@ export default function Book() {
     return out;
   }, [settings]);
 
+  /** Loads free times for the chosen service/day/professional. */
   const loadSlots = () => {
     if (!service || !date) return;
     setSlots(null);
@@ -40,8 +49,16 @@ export default function Book() {
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(loadSlots, [service, date, proId]);
-  // Se outra pessoa ocupar um horário, a lista atualiza-se sozinha.
+  // If someone else takes a time, the list refreshes by itself.
   useRealtime((e) => e === 'appointment' && step === 2 && loadSlots());
+
+  /** Final price for the chosen date, with automatic promotions and the optional promo code. */
+  const loadQuote = () => {
+    if (!service || !date) return;
+    api(`/quote?service_id=${service.id}&date=${date}&code=${encodeURIComponent(code)}`).then(setPrice).catch(() => setPrice(null));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step === 3) loadQuote(); }, [step]);
 
   const byCategory = useMemo(() => {
     const m = {};
@@ -49,22 +66,29 @@ export default function Book() {
     return m;
   }, [services.data]);
 
+  /** Sends the booking. */
   const confirm = async () => {
     setBusy(true); setError('');
     try {
-      await api('/appointments', { method: 'POST', body: {
-        service_id: service.id, professional_id: proId || null, start_at: `${date}T${time}`, client_notes: notes,
+      const appt = await api('/appointments', { method: 'POST', body: {
+        service_id: service.id, professional_id: proId || null, start_at: `${date}T${time}`, client_notes: notes, promo_code: code,
+        ...(client?.id ? { client_id: client.id } : {}), ...(client?.new_client ? { new_client: client.new_client } : {}),
       } });
-      notify('Pedido de marcação enviado', `${service.name} · ${fmtDate(date)} às ${time}. O salão vai confirmar.`);
-      nav('/');
-    } catch (e) { setError(e.message); loadSlots(); setTime(null); } finally { setBusy(false); }
+      if (counter) {
+        notify('Marcação registada', `${appt.client_name} · ${service.name} · ${fmtDate(date)} às ${time} com ${appt.professional_name}`);
+        onDone?.(appt);
+      } else {
+        notify('Pedido de marcação enviado', `${service.name} · ${fmtDate(date)} às ${time}.${appt.status === 'pendente' ? ' O salão vai confirmar.' : ''}`);
+        nav('/');
+      }
+    } catch (e) { setError(e.message); loadSlots(); setTime(null); setStep(2); } finally { setBusy(false); }
   };
 
-  const proName = (id) => pros.data?.find((p) => p.id === Number(id))?.name;
+  const proName = (id) => pros.data?.find((p) => p.id === id)?.name;
 
   return (
-    <div className="stack">
-      <h1>Nova marcação</h1>
+    <div className={`stack ${big ? 'big-ui' : ''}`}>
+      {!counter && <h1>Nova marcação</h1>}
       <div className="steps">{[0, 1, 2, 3].map((i) => <div key={i} className={i <= step ? 'on' : ''} />)}</div>
       <ErrorBox error={error || services.error} />
 
@@ -78,8 +102,9 @@ export default function Book() {
                 {list.map((s) => (
                   <div key={s.id} className={`card service-card ${service?.id === s.id ? 'active' : ''}`}
                     onClick={() => { setService(s); setStep(1); }}>
-                    <div className="row between"><b>{s.name}</b><span className="gold-text"><b>{money(s.price)}</b></span></div>
+                    <div className="row between"><b>{s.name}</b><Price list={s.price} price={s.promo_price} /></div>
                     <div className="small muted">{fmtDuration(s.duration_min)}{s.description ? ` · ${s.description}` : ''}</div>
+                    {s.promo_discount > 0 && <div className="small promo-tag">% {s.promo_name}</div>}
                   </div>
                 ))}
               </div>
@@ -94,7 +119,7 @@ export default function Book() {
           <div className="chips">
             <button className={`chip ${proId === '' ? 'active' : ''}`} onClick={() => { setProId(''); setStep(2); }}>Sem preferência</button>
             {(pros.data || []).map((p) => (
-              <button key={p.id} className={`chip ${String(proId) === String(p.id) ? 'active' : ''}`}
+              <button key={p.id} className={`chip ${proId === p.id ? 'active' : ''}`}
                 onClick={() => { setProId(p.id); setStep(2); }}>
                 {p.name}{p.specialty ? <span className="muted small"> · {p.specialty}</span> : null}
               </button>
@@ -111,7 +136,7 @@ export default function Book() {
             {days.map((d) => (
               <button key={d} className={`chip ${date === d ? 'active' : ''}`} style={{ minWidth: 64, textAlign: 'center' }}
                 onClick={() => { setDate(d); setTime(null); }}>
-                <div className="small">{weekdayShort(d)}</div><b>{dayNum(d)}</b><div className="small">{monthShort(d)}</div>
+                <div className="small">{d === todayStr() ? 'hoje' : weekdayShort(d)}</div><b>{dayNum(d)}</b><div className="small">{monthShort(d)}</div>
               </button>
             ))}
           </div>
@@ -137,8 +162,16 @@ export default function Book() {
           <div><span className="muted">Serviço:</span> <b>{service.name}</b> ({fmtDuration(service.duration_min)})</div>
           <div><span className="muted">Profissional:</span> <b>{proId ? proName(proId) : 'Sem preferência'}</b></div>
           <div><span className="muted">Quando:</span> <b>{fmtDate(date, { weekday: true })} às {time}</b></div>
-          <div><span className="muted">Preço:</span> <b className="gold-text">{money(service.price)}</b></div>
-          <Field label="Observações para o salão (opcional)">
+          <div>
+            <span className="muted">Preço:</span>{' '}
+            {price ? <Price list={price.list_price} price={price.price} /> : <b>{money(service.price)}</b>}
+            {price?.promotion_name && <span className="small promo-tag"> % {price.promotion_name}</span>}
+          </div>
+          <div className="row">
+            <Field label="Código promocional (opcional)"><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></Field>
+            <button type="button" className="btn sm" style={{ alignSelf: 'flex-end' }} onClick={loadQuote}>Aplicar</button>
+          </div>
+          <Field label={counter ? 'Observações' : 'Observações para o salão (opcional)'}>
             <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: alergias, preferências…" />
           </Field>
           <div className="row">

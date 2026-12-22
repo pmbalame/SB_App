@@ -4,26 +4,37 @@ import { api } from '../../api';
 import { fmtDate, fmtDateTime, money } from '../../format';
 import { useRealtime } from '../../realtime';
 import { ErrorBox, Field, Stars, StatusBadge, useLoad } from '../../components/ui';
-import { AppointmentModal, NewAppointmentModal } from './AppointmentModal';
+import { AppointmentModal } from './AppointmentModal';
 
+/** Client card: totals, notes, loyalty rewards exchange and the full service history. */
 export default function ClientDetail() {
   const { id } = useParams();
   const client = useLoad(() => api(`/clients/${id}`), [id]);
   const history = useLoad(() => api(`/appointments?client_id=${id}&order=desc`), [id]);
   const [open, setOpen] = useState(null);
-  const [creating, setCreating] = useState(false);
+  const rewards = useLoad(() => api('/rewards'));
+  const [reward, setReward] = useState('');
   const [notes, setNotes] = useState(null);
   const [msg, setMsg] = useState('');
   useRealtime((e, p) => {
-    if (e === 'appointment' && p.appointment.client_id === Number(id)) { client.reload(); history.reload(); }
+    if (e === 'appointment' && p.appointment.client_id === id) { client.reload(); history.reload(); }
   });
 
   const c = client.data;
   if (client.error) return <ErrorBox error={client.error} />;
   if (!c) return null;
+  /** Saves the internal notes. */
   const saveNotes = async () => {
     await api(`/clients/${id}`, { method: 'PUT', body: { internal_notes: notes } });
     setMsg('Notas guardadas.'); client.reload(); setNotes(null);
+  };
+
+  /** Exchanges the client's points for the chosen reward. */
+  const redeem = async () => {
+    const r = rewards.data.find((x) => x.id === reward);
+    if (!confirm(`Trocar ${r.points_cost} pontos por "${r.name}"?`)) return;
+    try { await api(`/clients/${id}/redeem`, { method: 'POST', body: { reward_id: reward } }); setMsg(`Recompensa "${r.name}" registada.`); setReward(''); client.reload(); }
+    catch (e) { setMsg(e.message); }
   };
 
   return (
@@ -35,7 +46,6 @@ export default function ClientDetail() {
           <div className="muted">{c.phone}{c.email ? ` · ${c.email}` : ''}{c.birthdate ? ` · 🎂 ${fmtDate(c.birthdate)}` : ''}</div>
           <div className="small muted">Cliente desde {fmtDate(c.created_at)} · {c.has_account ? 'Usa a app' : 'Ainda sem conta na app'}</div>
         </div>
-        <button className="btn primary" onClick={() => setCreating(true)}>+ Marcar</button>
       </div>
       <div className="grid kpis">
         <div className="card kpi"><div className="label">Visitas</div><div className="value">{c.stats.visits}</div></div>
@@ -54,16 +64,26 @@ export default function ClientDetail() {
           {msg && <span className="small" style={{ color: 'var(--ok)' }}>{msg}</span>}
         </div>
       </div>
+      <div className="card stack">
+        <h3>Trocar pontos por recompensa ({c.points} pontos)</h3>
+        <div className="row">
+          <select value={reward} onChange={(e) => setReward(e.target.value)} style={{ width: 'auto' }}>
+            <option value="">Escolher recompensa…</option>
+            {(rewards.data || []).map((r) => <option key={r.id} value={r.id} disabled={r.points_cost > c.points}>{r.name} — {r.points_cost} pts</option>)}
+          </select>
+          <button className="btn sm primary" disabled={!reward} onClick={redeem}>Trocar</button>
+        </div>
+      </div>
       <div className="card table-wrap">
         <h2>Histórico completo</h2>
         <table>
-          <thead><tr><th>Data</th><th>Serviço</th><th>Profissional</th><th>Valor</th><th>Pagamento</th><th>Estado</th><th>Avaliação</th></tr></thead>
+          <thead><tr><th>Data</th><th>Serviço</th><th>Profissional</th><th>Valor</th><th>Pagamento</th><th>Estado</th><th>Avaliação</th><th>Origem</th></tr></thead>
           <tbody>
             {(history.data || []).map((a) => (
               <tr key={a.id} className="click" onClick={() => setOpen(a)}>
                 <td>{fmtDateTime(a.start_at)}</td><td>{a.service_name}</td><td>{a.professional_name}</td>
                 <td>{money(a.price)}</td><td>{a.payment_method || '—'}</td><td><StatusBadge status={a.status} /></td>
-                <td>{a.rating ? <Stars value={a.rating} /> : '—'}</td>
+                <td>{a.rating ? <Stars value={a.rating} /> : '—'}</td><td className="small muted">{a.channel === 'balcao' ? 'Balcão' : 'App'}</td>
               </tr>
             ))}
           </tbody>
@@ -71,7 +91,6 @@ export default function ClientDetail() {
         {history.data && !history.data.length && <div className="empty">Sem histórico.</div>}
       </div>
       {open && <AppointmentModal appt={open} onClose={() => setOpen(null)} onSaved={() => { history.reload(); client.reload(); }} />}
-      {creating && <NewAppointmentModal defaultClient={{ id: c.id, name: c.name, phone: c.phone }} onClose={() => setCreating(false)} onSaved={history.reload} />}
     </div>
   );
 }

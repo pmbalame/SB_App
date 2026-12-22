@@ -1,13 +1,19 @@
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { logoOf, useTenant } from '../tenant';
 import { LiveIndicator } from './ui';
 
+/** App frame: sidebar on desktop, top bar + bottom navigation on phones. Shows the salon's logo/name. */
 export default function Layout({ items, subtitle }) {
   const { user, logout } = useAuth();
+  const { tenant } = useTenant();
+  const [more, setMore] = useState(false);
+  const extra = items.filter((i) => i.desktopOnly);
   const brand = (
     <div className="brand">
-      <img src="/logo-mark.png" alt="" />
-      <div><b className="gold-text">Lina Romana</b><span>{subtitle}</span></div>
+      <img src={logoOf(tenant)} alt="" />
+      <div><b className="gold-text">{tenant.name}</b><span>{subtitle}</span></div>
     </div>
   );
   return (
@@ -35,7 +41,17 @@ export default function Layout({ items, subtitle }) {
           {items.filter((i) => !i.desktopOnly).map((it) => (
             <NavLink key={it.to} to={it.to} end={it.end}><span className="ico">{it.icon}</span>{it.short || it.label}</NavLink>
           ))}
+          {extra.length > 0 && <a href="#mais" onClick={(e) => { e.preventDefault(); setMore(!more); }}><span className="ico">⋯</span>Mais</a>}
         </nav>
+        {more && (
+          <div className="more-sheet" onClick={() => setMore(false)}>
+            <nav className="card nav" onClick={(e) => e.stopPropagation()}>
+              {extra.map((it) => (
+                <NavLink key={it.to} to={it.to} onClick={() => setMore(false)}><span className="ico">{it.icon}</span>{it.label}</NavLink>
+              ))}
+            </nav>
+          </div>
+        )}
       </div>
     </div>
   );

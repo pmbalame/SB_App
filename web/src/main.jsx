@@ -8,15 +8,29 @@ import '@fontsource/montserrat/500.css';
 import '@fontsource/montserrat/600.css';
 import './styles.css';
 import { Capacitor } from '@capacitor/core';
+import { TenantProvider, useTenant } from './tenant';
 import { AuthProvider } from './auth';
 import App from './App';
+import SalonPicker from './pages/SalonPicker';
+import PlatformApp from './pages/platform/PlatformApp';
+
+/** Shows the salon picker until a salon is known, then the salon app. */
+function Gate() {
+  const { status } = useTenant();
+  if (status === 'loading') return <Splash />;
+  if (status === 'none') return <SalonPicker />;
+  return <AuthProvider><App /></AuthProvider>;
+}
+
+export const Splash = () => <div className="auth-page"><div className="spinner" /></div>;
+
+// /plataforma = SaaS owner console (no salon needed); everything else is a salon app.
+const isPlatform = location.pathname.startsWith('/plataforma');
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      {isPlatform ? <PlatformApp /> : <TenantProvider><Gate /></TenantProvider>}
     </BrowserRouter>
   </React.StrictMode>,
 );

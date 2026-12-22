@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { useAuth } from '../auth';
+import { logoOf, useTenant } from '../tenant';
 import { ErrorBox, Field } from '../components/ui';
 
+/** Salon login / client registration screen, branded with the salon's logo and name. */
 export default function Login() {
   const { login } = useAuth();
+  const { tenant, clear } = useTenant();
   const [mode, setMode] = useState('login');
   const [f, setF] = useState({ name: '', phone: '', email: '', password: '', birthdate: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
+  /** Sends the form to /auth/login or /auth/register. */
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setError('');
@@ -21,13 +25,16 @@ export default function Login() {
   return (
     <div className="auth-page">
       <form className="auth-box stack" onSubmit={submit}>
-        <img className="logo" src="/logo-512.png" alt="Lina Romana Estética" />
+        <img className="logo" src={logoOf(tenant)} alt={tenant.name} />
+        <h1 className="center gold-text" style={{ marginBottom: 0 }}>{tenant.name}</h1>
         <div className="tabs">
           <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Entrar</button>
           <button type="button" className={mode === 'register' ? 'active' : ''} onClick={() => setMode('register')}>Criar conta</button>
         </div>
         {mode === 'register' && <Field label="Nome completo"><input value={f.name} onChange={set('name')} required autoComplete="name" /></Field>}
-        <Field label="Telefone"><input type="tel" value={f.phone} onChange={set('phone')} required placeholder="84 123 4567" autoComplete="tel" /></Field>
+        <Field label={mode === 'login' ? 'Telefone (ou utilizador)' : 'Telefone'}>
+          <input type={mode === 'login' ? 'text' : 'tel'} value={f.phone} onChange={set('phone')} required placeholder="84 123 4567" autoComplete="username" />
+        </Field>
         {mode === 'register' && (
           <>
             <Field label="Email (opcional)"><input type="email" value={f.email} onChange={set('email')} autoComplete="email" /></Field>
@@ -42,6 +49,9 @@ export default function Login() {
         <button className="btn primary block" disabled={busy}>{busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
         {mode === 'register' && (
           <p className="small muted center">Já foi atendida no salão? Use o mesmo número de telefone para ver todo o seu histórico.</p>
+        )}
+        {!import.meta.env.VITE_LOCK_TENANT && (
+          <button type="button" className="btn ghost sm block" onClick={clear}>Outro salão?</button>
         )}
       </form>
     </div>

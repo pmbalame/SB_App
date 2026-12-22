@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "sb-app-staging",
+    "staging": "sb-app-staging",
+    "production": "sb-app-prod"
+  }
+}

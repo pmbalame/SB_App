@@ -1,9 +1,14 @@
+// Salon app: picks the navigation and routes for the signed-in role.
+//   client  -> book, history, offers, profile
+//   counter -> walk-in booking ("Balcão") and today's list
+//   manager -> dashboard, agenda, clients, gift cards (no booking)
+//   admin   -> everything, incl. reports, prices, promotions, branding, assessment, team, settings/domain
 import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { isStaff, useAuth } from './auth';
-import { connectRealtime, disconnectRealtime } from './realtime';
+import { useTenant, logoOf } from './tenant';
+import { connectRealtime, disconnectRealtime, useRealtime } from './realtime';
 import { askNotificationPermission, notify } from './notify';
-import { useRealtime } from './realtime';
 import { fmtDateTime } from './format';
 import { STATUS_MSG } from './pages/client/Home';
 import Layout from './components/Layout';
@@ -12,7 +17,10 @@ import Login from './pages/Login';
 import ClientHome from './pages/client/Home';
 import Book from './pages/client/Book';
 import History from './pages/client/History';
+import Offers from './pages/client/Offers';
 import Profile from './pages/client/Profile';
+import CounterBook from './pages/counter/CounterBook';
+import CounterToday from './pages/counter/CounterToday';
 import Dashboard from './pages/admin/Dashboard';
 import Agenda from './pages/admin/Agenda';
 import Clients from './pages/admin/Clients';
@@ -22,53 +30,82 @@ import Professionals from './pages/admin/Professionals';
 import Reports from './pages/admin/Reports';
 import Team from './pages/admin/Team';
 import Settings from './pages/admin/Settings';
+import Promotions from './pages/admin/Promotions';
+import Gifts from './pages/admin/Gifts';
+import Branding from './pages/admin/Branding';
+import Assessment from './pages/admin/Assessment';
 
 const CLIENT_NAV = [
   { to: '/', label: 'Início', icon: '◈', end: true },
   { to: '/marcar', label: 'Marcar', icon: '✚' },
+  { to: '/ofertas', label: 'Ofertas', icon: '❦' },
   { to: '/historico', label: 'Histórico', icon: '❖' },
   { to: '/perfil', label: 'Perfil', icon: '◉' },
 ];
-const STAFF_NAV = [
+const COUNTER_NAV = [
+  { to: '/balcao', label: 'Nova marcação', short: 'Marcar', icon: '✚', end: true },
+  { to: '/balcao/hoje', label: 'Marcações de hoje', short: 'Hoje', icon: '▦' },
+];
+const MANAGER_NAV = [
   { to: '/gestao', label: 'Painel', icon: '◈', end: true },
   { to: '/gestao/agenda', label: 'Agenda', icon: '▦' },
   { to: '/gestao/clientes', label: 'Clientes', icon: '◉' },
+  { to: '/gestao/vales', label: 'Vales e prémios', short: 'Vales', icon: '❦' },
 ];
 const ADMIN_NAV = [
-  ...STAFF_NAV,
+  ...MANAGER_NAV,
   { to: '/gestao/relatorios', label: 'Relatórios', icon: '▲', short: 'Relat.' },
-  { to: '/gestao/servicos', label: 'Serviços', icon: '✦' },
-  { to: '/gestao/profissionais', label: 'Profissionais', icon: '❀', short: 'Equipa' },
+  { to: '/gestao/servicos', label: 'Serviços e preços', short: 'Preços', icon: '✦' },
+  { to: '/gestao/promocoes', label: 'Promoções', icon: '%', desktopOnly: true },
+  { to: '/gestao/profissionais', label: 'Profissionais', icon: '❀', desktopOnly: true },
+  { to: '/gestao/avaliacao', label: 'Avaliação', icon: '★', desktopOnly: true },
+  { to: '/gestao/marca', label: 'Logótipo e cores', icon: '◐', desktopOnly: true },
   { to: '/gestao/utilizadores', label: 'Acessos', icon: '⚿', desktopOnly: true },
   { to: '/gestao/definicoes', label: 'Definições', icon: '⚙', desktopOnly: true },
 ];
 
 export default function App() {
   const { user, loading } = useAuth();
+  const { tenant, refresh } = useTenant();
 
   useEffect(() => {
-    if (user) { connectRealtime(); askNotificationPermission(); }
+    if (user) { connectRealtime(tenant.id, user); askNotificationPermission(); }
     else disconnectRealtime();
-  }, [user]);
+    return disconnectRealtime;
+  }, [user, tenant.id]);
+  // Branding/settings changed by the salon admin -> reload them on every device.
+  useRealtime((event) => event === 'tenant' && refresh());
 
-  if (loading) return <div className="auth-page"><img src="/logo-mark.png" alt="" width="90" style={{ borderRadius: '50%' }} /></div>;
+  if (loading) return <div className="auth-page"><img src={logoOf(tenant)} alt="" width="90" style={{ borderRadius: '50%' }} /></div>;
   if (!user) return <Login />;
 
   return (
     <>
       <Toasts />
-      {isStaff(user) ? (
+      {user.role === 'counter' ? (
         <Routes>
-          <Route path="/gestao" element={<Layout items={user.role === 'admin' ? ADMIN_NAV : STAFF_NAV} subtitle="GESTÃO" />}>
+          <Route path="/balcao" element={<Layout items={COUNTER_NAV} subtitle="BALCÃO" />}>
+            <Route index element={<CounterBook />} />
+            <Route path="hoje" element={<CounterToday />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/balcao" replace />} />
+        </Routes>
+      ) : isStaff(user) ? (
+        <Routes>
+          <Route path="/gestao" element={<Layout items={user.role === 'admin' ? ADMIN_NAV : MANAGER_NAV} subtitle="GESTÃO" />}>
             <Route index element={<Dashboard />} />
             <Route path="agenda" element={<Agenda />} />
             <Route path="clientes" element={<Clients />} />
             <Route path="clientes/:id" element={<ClientDetail />} />
+            <Route path="vales" element={<Gifts />} />
             {user.role === 'admin' && (
               <>
                 <Route path="relatorios" element={<Reports />} />
                 <Route path="servicos" element={<Services />} />
+                <Route path="promocoes" element={<Promotions />} />
                 <Route path="profissionais" element={<Professionals />} />
+                <Route path="avaliacao" element={<Assessment />} />
+                <Route path="marca" element={<Branding />} />
                 <Route path="utilizadores" element={<Team />} />
                 <Route path="definicoes" element={<Settings />} />
               </>
@@ -78,9 +115,10 @@ export default function App() {
         </Routes>
       ) : (
         <Routes>
-          <Route element={<><ClientNotifier /><Layout items={CLIENT_NAV} subtitle="ESTÉTICA" /></>}>
+          <Route element={<><ClientNotifier /><Layout items={CLIENT_NAV} subtitle={tenant.branding.tagline || 'ESTÉTICA'} /></>}>
             <Route index element={<ClientHome />} />
             <Route path="marcar" element={<Book />} />
+            <Route path="ofertas" element={<Offers />} />
             <Route path="historico" element={<History />} />
             <Route path="perfil" element={<Profile />} />
           </Route>
@@ -91,7 +129,7 @@ export default function App() {
   );
 }
 
-/** Avisa a cliente quando o salão altera o estado de uma marcação sua. */
+/** Tells the client when the salon changes the status of one of their bookings. */
 function ClientNotifier() {
   const { user } = useAuth();
   useRealtime((event, p) => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api';
 import { ErrorBox, Field, Modal, useLoad } from '../../components/ui';
 
+/** Professionals (admin): name, specialty, agenda color, active flag. */
 export default function Professionals() {
   const { data, error, reload } = useLoad(() => api('/professionals?all=1'));
   const [edit, setEdit] = useState(null);

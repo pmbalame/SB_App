@@ -3,6 +3,7 @@ import { api } from '../../api';
 import { useAuth } from '../../auth';
 import { ErrorBox, Field } from '../../components/ui';
 
+/** Client profile: personal data and password change. */
 export default function Profile() {
   const { user, setUser, logout } = useAuth();
   const [f, setF] = useState({ name: user.name, email: user.email || '', birthdate: user.birthdate || '', current_password: '', new_password: '' });

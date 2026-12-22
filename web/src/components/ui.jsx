@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { STATUS } from '../format';
+import { money, STATUS } from '../format';
 import { useConnected } from '../realtime';
 import { registerToast } from '../notify';
 
+/** Dialog with a title bar; closes on Escape or a click outside. */
 export function Modal({ title, onClose, children, wide }) {
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose();
@@ -22,8 +23,10 @@ export function Modal({ title, onClose, children, wide }) {
   );
 }
 
+/** Colored label for an appointment status. */
 export const StatusBadge = ({ status }) => <span className={`badge ${status}`}>{STATUS[status] || status}</span>;
 
+/** 1–5 stars; read-only, or clickable when `onChange` is given. */
 export function Stars({ value = 0, onChange }) {
   if (!onChange) return <span className="stars">{'★'.repeat(value)}<span className="muted">{'★'.repeat(5 - value)}</span></span>;
   return (
@@ -35,10 +38,12 @@ export function Stars({ value = 0, onChange }) {
   );
 }
 
+/** Form field with a label. */
 export const Field = ({ label, children }) => (
   <label className="field"><span>{label}</span>{children}</label>
 );
 
+/** Red error message (renders nothing when empty). */
 export const ErrorBox = ({ error }) => (error ? <div className="error">{error}</div> : null);
 
 /** Carrega dados e oferece `reload` (usado também pelos eventos em tempo real). */
@@ -51,11 +56,13 @@ export function useLoad(fn, deps = []) {
   return { data, error, reload, setData };
 }
 
+/** "Tempo real" dot: green while real-time updates are connected. */
 export function LiveIndicator() {
   const on = useConnected();
   return <span className={`live ${on ? 'on' : ''}`}><span className="dot" />{on ? 'Tempo real' : 'A ligar…'}</span>;
 }
 
+/** Stack of in-app notifications (fed by notify()). */
 export function Toasts() {
   const [items, setItems] = useState([]);
   useEffect(() => {
@@ -75,4 +82,28 @@ export function Toasts() {
       ))}
     </div>
   );
+}
+
+/** Price with the original value struck through when a promotion lowers it. */
+export function Price({ list, price }) {
+  if (price == null || price >= list) return <b className="gold-text">{money(list)}</b>;
+  return <span><s className="muted small">{money(list)}</s> <b className="gold-text">{money(price)}</b></span>;
+}
+
+/** Reads an image file, scales it down to `max` px and returns a PNG/WEBP data URL (for logos). */
+export function resizeImage(file, max = 256) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const webp = c.toDataURL('image/webp', 0.9);
+      resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png'));
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
 }

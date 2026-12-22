@@ -3,6 +3,7 @@ import { api } from '../../api';
 import { fmtDuration, money } from '../../format';
 import { ErrorBox, Field, Modal, useLoad } from '../../components/ui';
 
+/** Services and prices (admin). Inactive services are hidden from booking. */
 export default function Services() {
   const { data, error, reload } = useLoad(() => api('/services?all=1'));
   const [edit, setEdit] = useState(null);
