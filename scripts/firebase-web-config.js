@@ -17,7 +17,7 @@ function fb(...args) {
 
 let apps = fb('apps:list', 'WEB');
 if (!apps.length) {
-  fb('apps:create', 'WEB', 'sb-app-web');
+  fb('apps:create', 'WEB', 'stayplus-salon-web');
   apps = fb('apps:list', 'WEB');
 }
 const r = fb('apps:sdkconfig', 'WEB', apps[0].appId);

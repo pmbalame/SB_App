@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { hasFeature, logoOf, useTenant } from '../tenant';
-import { LiveIndicator } from './ui';
+import { LiveIndicator, PoweredBy } from './ui';
 
 /**
  * App frame: sidebar on desktop, top bar + bottom navigation on phones. Shows the salon's logo/name.
@@ -33,6 +33,7 @@ export default function Layout({ items, subtitle }) {
           <LiveIndicator />
           <div className="small"><b>{user.name}</b><div className="muted">{user.phone}</div></div>
           <button className="btn sm block" onClick={logout}>Terminar sessão</button>
+          <PoweredBy by={tenant.powered_by} />
         </div>
       </aside>
       <div className="grow" style={{ minWidth: 0 }}>

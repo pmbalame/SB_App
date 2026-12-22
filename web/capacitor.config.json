@@ -1,6 +1,6 @@
 {
-  "appId": "com.sbapp.salao",
-  "appName": "SB App",
+  "appId": "com.stayplus.salon",
+  "appName": "Stay+ Salon",
   "webDir": "dist",
   "android": {
     "backgroundColor": "#0f0e14"

@@ -18,7 +18,7 @@ jobs:
         working-directory: functions
         run: |
           npm ci
-          npx --yes firebase-tools emulators:exec --only firestore,auth --project demo-sbapp "node --test test/*.test.js"
+          npx --yes firebase-tools emulators:exec --only firestore,auth --project demo-stayplus "node --test test/*.test.js"
       - name: Build web app
         working-directory: web
         run: |

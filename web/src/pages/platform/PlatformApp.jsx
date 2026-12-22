@@ -7,7 +7,7 @@ import { firebase } from '../../firebase';
 import { fmtDate } from '../../format';
 import { applyBranding, SYSTEM_LOGO } from '../../tenant';
 import { fee, planPrice } from '../admin/Billing';
-import { ErrorBox, Field, Modal, resizeImage, Toasts, useLoad } from '../../components/ui';
+import { ErrorBox, Field, Modal, PoweredBy, resizeImage, Toasts, useLoad } from '../../components/ui';
 
 const PLAN_OPTIONS = [['trial', 'Experiência'], ['basic', 'Básico'], ['professional', 'Profissional'], ['premium', 'Premium']];
 const BILLING = { trial: 'Experiência', active: 'Em dia', unpaid: 'Por pagar', overdue: 'Em atraso' };
@@ -37,7 +37,7 @@ export default function PlatformApp() {
     <div className="main" style={{ maxWidth: 1100, margin: '0 auto' }}>
       <Toasts />
       <div className="row between">
-        <h1 style={{ margin: 0 }}>Plataforma</h1>
+        <div><h1 style={{ margin: 0 }}>Plataforma</h1><PoweredBy /></div>
         <div className="row"><span className="small muted">{user.email}</span><button className="btn sm" onClick={logout}>Sair</button></div>
       </div>
       <div className="tabs" style={{ margin: '1rem 0' }}>
@@ -76,6 +76,7 @@ function PlatformLogin({ onLogin }) {
         <Field label="Palavra-passe"><input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
         <ErrorBox error={error} />
         <button className="btn primary block">Entrar</button>
+        <PoweredBy />
       </form>
     </div>
   );
@@ -231,8 +232,12 @@ function Config() {
   return (
     <div className="card stack" style={{ maxWidth: 640 }}>
       <Field label="Nome da aplicação"><input value={v.app_name} onChange={set('app_name')} /></Field>
-      <Field label="Endereço público da aplicação (ex.: https://sbapp.web.app)"><input value={v.app_url} onChange={set('app_url')} /></Field>
-      <Field label="Domínio base para subdomínios (ex.: sbapp.co.mz → salao.sbapp.co.mz)"><input value={v.base_domain} onChange={set('base_domain')} /></Field>
+      <div className="grid two" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <Field label="Empresa (Powered by …)"><input value={v.company_name} onChange={set('company_name')} /></Field>
+        <Field label="Site da empresa"><input value={v.company_url} onChange={set('company_url')} placeholder="https://" /></Field>
+      </div>
+      <Field label="Endereço público da aplicação (ex.: https://stayplus-salon.web.app)"><input value={v.app_url} onChange={set('app_url')} /></Field>
+      <Field label="Domínio base para subdomínios (ex.: stayplus.co.mz → salao.stayplus.co.mz)"><input value={v.base_domain} onChange={set('base_domain')} /></Field>
       <div className="grid two" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <Field label="Email de suporte / pagamentos"><input value={v.support_email} onChange={set('support_email')} /></Field>
         <Field label="Telefone de suporte / pagamentos"><input value={v.support_phone} onChange={set('support_phone')} /></Field>

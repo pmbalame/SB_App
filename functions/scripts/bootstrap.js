@@ -4,7 +4,7 @@
 //   - optionally creates a first salon (TENANT_SLUG + TENANT_NAME), or the demo salon with --demo
 //
 // Production:  GOOGLE_APPLICATION_CREDENTIALS=key.json GCLOUD_PROJECT=<project-id> node scripts/bootstrap.js
-// Emulator:    FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-sbapp node scripts/bootstrap.js --demo
+// Emulator:    FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-stayplus node scripts/bootstrap.js --demo
 //
 // Values come from environment variables (see README "First deployment").
 const { db } = require('../src/firebase');
@@ -17,7 +17,7 @@ const env = (k, d) => process.env[k] || d;
 
 /** Creates the super admin (if missing), platform config, and the first salon (if missing). */
 async function main() {
-  const email = env('SUPERADMIN_EMAIL', 'admin@sbapp.local').toLowerCase();
+  const email = env('SUPERADMIN_EMAIL', 'admin@stayplus.local').toLowerCase();
   const exists = await db.collection('platform_admins').where('email', '==', email).limit(1).get();
   if (exists.empty) {
     const pw = env('SUPERADMIN_PASSWORD', 'superadmin123');
@@ -26,7 +26,7 @@ async function main() {
   }
   const cfgRef = db.collection('platform').doc('config');
   if (!(await cfgRef.get()).exists) {
-    await cfgRef.set({ ...DEFAULT_PLATFORM, app_name: env('APP_NAME', 'SB App'), base_domain: env('BASE_DOMAIN', ''), app_url: env('APP_URL', '') });
+    await cfgRef.set({ ...DEFAULT_PLATFORM, app_name: env('APP_NAME', 'Stay+ Salon'), company_name: env('COMPANY_NAME', 'Stay+'), base_domain: env('BASE_DOMAIN', ''), app_url: env('APP_URL', '') });
     console.log('Platform config created.');
   }
   // First salon: the demo salon (--demo, on the professional plan) or one named by TENANT_SLUG / TENANT_NAME.

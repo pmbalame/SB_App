@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">SB App</string>
-    <string name="title_activity_main">SB App</string>
-    <string name="package_name">com.sbapp.salao</string>
-    <string name="custom_url_scheme">com.sbapp.salao</string>
+    <string name="app_name">Stay+ Salon</string>
+    <string name="title_activity_main">Stay+ Salon</string>
+    <string name="package_name">com.stayplus.salon</string>
+    <string name="custom_url_scheme">com.stayplus.salon</string>
 </resources>

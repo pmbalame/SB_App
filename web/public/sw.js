@@ -1,6 +1,6 @@
 // Service worker simples: guarda a "casca" da aplicação para abrir rapidamente e funcionar sem rede.
 // Os pedidos à API vão sempre à rede (dados em tempo real).
-const CACHE = 'sb-app-v2';
+const CACHE = 'stayplus-v3';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/logo-192.png', '/logo.svg'])));
   self.skipWaiting();

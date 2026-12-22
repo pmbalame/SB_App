@@ -34,7 +34,7 @@ export function applyBranding(t) {
   root.setProperty('--on-gold', onColor(b.primary_color));
   root.setProperty('--bg', b.background_color);
   root.setProperty('--serif', b.font === 'classic' ? "'Cinzel', Georgia, serif" : "'Montserrat', system-ui, sans-serif");
-  document.title = t?.name || 'SB App';
+  document.title = t?.name || 'Stay+ Salon';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', b.background_color);
   document.querySelector('link[rel=icon]')?.setAttribute('href', b.logo || SYSTEM_LOGO);
   setCurrency(t?.settings?.currency);

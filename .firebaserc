@@ -1,7 +1,7 @@
 {
   "projects": {
-    "default": "sb-app-staging",
-    "staging": "sb-app-staging",
-    "production": "sb-app-prod"
+    "default": "stayplus-salon-staging",
+    "staging": "stayplus-salon-staging",
+    "production": "stayplus-salon-prod"
   }
 }

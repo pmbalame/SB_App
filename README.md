@@ -1,4 +1,4 @@
-# SB App — salon booking SaaS (Firebase)
+# Stay+ Salon — salon booking SaaS by Stay+ (Firebase)
 
 Multi-salon booking and management platform sold to beauty salons on three plans. Every salon starts with the
 **system logo and theme** and, depending on its plan, customizes its logo, colors, prices, promotions, gift cards,
@@ -117,13 +117,13 @@ cd functions && npm test
 Run the whole stack:
 
 ```bash
-cd web && VITE_USE_EMULATORS=true npm run build && cd .. && firebase emulators:start --project demo-sbapp
+cd web && VITE_USE_EMULATORS=true npm run build && cd .. && firebase emulators:start --project demo-stayplus
 ```
 
 In another terminal, create the demo salon and data:
 
 ```bash
-cd functions && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-sbapp node scripts/bootstrap.js --demo
+cd functions && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-stayplus node scripts/bootstrap.js --demo
 ```
 
 Open http://127.0.0.1:5000/s/demo (the demo salon, on the Profissional plan)
@@ -133,7 +133,7 @@ Open http://127.0.0.1:5000/s/demo (the demo salon, on the Profissional plan)
 | Salon admin | `840000000` | `admin123` |
 | Counter (walk-ins) | `balcao` | `balcao123` |
 | Demo client | `841000000` | `cliente123` |
-| Platform (http://127.0.0.1:5000/plataforma) | `admin@sbapp.local` | `superadmin123` |
+| Platform (http://127.0.0.1:5000/plataforma) | `admin@stayplus.local` | `superadmin123` |
 
 For hot reload use `cd web && VITE_USE_EMULATORS=true npm run dev` (http://localhost:5173) while the emulators run.
 
@@ -143,7 +143,7 @@ Branches: **`staging`** → staging project (testing), **`master`** → producti
 
 ### 1. Create the Firebase projects (once)
 
-For each environment (e.g. `sb-app-staging` and `sb-app-prod`) in https://console.firebase.google.com:
+For each environment (e.g. `stayplus-salon-staging` and `stayplus-salon-prod`) in https://console.firebase.google.com:
 
 1. **Create project** and switch to the **Blaze** (pay-as-you-go) plan — required for Cloud Functions. Small salons normally stay inside the free quota; set a budget alert.
 2. **Build → Firestore Database → Create database** (production mode). Location: `africa-south1` (Johannesburg) or `eur3`.
@@ -199,7 +199,7 @@ The function runs in `europe-west1`. To change it, edit `functions/index.js` **a
 
 ## Android test version (APK)
 
-The app is called **SB App** (package `com.sbapp.salao`). On first open the user types the salon code (e.g. `demo`);
+The app is called **Stay+ Salon**, a Stay+ product (package `com.stayplus.salon`). On first open the user types the salon code (e.g. `demo`);
 the app then shows that salon's logo and colors. After every successful staging deploy, **Actions → Android APK** builds a debug APK connected to the staging project and
 publishes it on the release page **"Teste Android (staging)"** (`https://github.com/<owner>/<repo>/releases/tag/apk-staging`).
 Send that link to testers: on an Android phone they open it, tap the `.apk` and allow "install unknown apps".

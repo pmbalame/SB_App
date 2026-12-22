@@ -12,5 +12,5 @@
     <path d="M0 -150 C 56 -96 56 -28 0 18 C -56 -28 -56 -96 0 -150 Z" transform="rotate(62 0 18)"/>
     <path d="M-128 70 C -64 140 64 140 128 70" stroke-linecap="round"/>
   </g>
-  <circle cx="378" cy="138" r="16" fill="#fff"/>
+  <path d="M378 108v60M348 138h60" stroke="#fff" stroke-width="18" stroke-linecap="round"/>
 </svg>

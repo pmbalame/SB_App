@@ -80,9 +80,11 @@ const PLAN_KEYS = Object.keys(DEFAULT_PLANS);
 
 /** Default platform-wide configuration (edited by the super admin). */
 const DEFAULT_PLATFORM = {
-  app_name: 'SB App',
-  base_domain: '', // e.g. "sbapp.co.mz" -> salons reachable at <slug>.sbapp.co.mz
-  app_url: '', // public URL of the hosting site, e.g. https://sbapp.web.app
+  app_name: 'Stay+ Salon',
+  company_name: 'Stay+', // company behind the product, shown as "Powered by Stay+"
+  company_url: '',
+  base_domain: '', // e.g. "stayplus.co.mz" -> salons reachable at <slug>.stayplus.co.mz
+  app_url: '', // public URL of the hosting site, e.g. https://stayplus-salon.web.app
   support_email: '',
   support_phone: '',
   default_currency: 'MT',
@@ -165,6 +167,7 @@ function normalize(id, data, platform) {
     settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) },
     branding: { ...platform.branding, ...own },
     branding_overrides: data.branding || {},
+    powered_by: { name: platform.company_name, url: platform.company_url },
     assessment,
   };
 }
@@ -219,6 +222,7 @@ const publicTenant = (t) => ({
   settings: t.settings, branding: t.branding, assessment: t.assessment,
   plan: { key: t.plan.base, name: t.plan.name, features: t.plan.features, limits: t.plan.limits },
   custom_domain: t.domain_verified ? t.custom_domain : '',
+  powered_by: t.powered_by,
 });
 
 module.exports = {

@@ -196,9 +196,9 @@ test('platform admin manages salons and domains', async () => {
   assert.equal(l.status, 200);
   const st = await idToken(l.body.token);
   assert.equal((await call('GET', '/platform/tenants', { token: tok.admin })).status, 403);
-  const cfg = await call('PUT', '/platform/config', { token: st, body: { base_domain: 'sbapp.co.mz', allow_self_signup: true } });
-  assert.equal(cfg.body.base_domain, 'sbapp.co.mz');
-  assert.equal((await call('GET', '/public/resolve?host=salao-teste.sbapp.co.mz')).body.id, T);
+  const cfg = await call('PUT', '/platform/config', { token: st, body: { base_domain: 'stayplus.co.mz', allow_self_signup: true } });
+  assert.equal(cfg.body.base_domain, 'stayplus.co.mz');
+  assert.equal((await call('GET', '/public/resolve?host=salao-teste.stayplus.co.mz')).body.id, T);
   const d = await call('POST', '/platform/domains', { token: st, body: { host: 'www.salaoteste.co.mz', tenant_id: T } });
   assert.equal(d.status, 201);
   assert.equal((await call('GET', '/public/resolve?host=www.salaoteste.co.mz')).body.id, T);

@@ -232,3 +232,7 @@ code { background: var(--card-2); padding: 0 .35em; border-radius: 6px; }
 .swatch.on { border-color: var(--text); }
 .badge.trial, .badge.active { background: color-mix(in srgb, var(--ok), transparent 80%); color: var(--ok); }
 .badge.unpaid, .badge.overdue { background: color-mix(in srgb, var(--danger), transparent 80%); color: var(--danger); }
+
+/* Product credit */
+.powered { color: var(--muted); text-align: center; letter-spacing: .02em; opacity: .85; }
+.powered b { color: var(--text); font-weight: 600; }

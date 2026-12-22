@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 
 // Local development: `firebase emulators:start` serves the API at the functions emulator;
 // the dev server proxies /api there (same path the Hosting rewrite uses in production).
-const project = process.env.VITE_FIREBASE_PROJECT || 'demo-sbapp';
+const project = process.env.VITE_FIREBASE_PROJECT || 'demo-stayplus';
 
 export default defineConfig({
   plugins: [react()],

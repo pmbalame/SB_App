@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../auth';
 import { logoOf, useTenant } from '../tenant';
-import { ErrorBox, Field } from '../components/ui';
+import { ErrorBox, Field, PoweredBy } from '../components/ui';
 
 /** Salon login / client registration screen, branded with the salon's logo and name. */
 export default function Login() {
@@ -53,6 +53,7 @@ export default function Login() {
         {!import.meta.env.VITE_LOCK_TENANT && (
           <button type="button" className="btn ghost sm block" onClick={clear}>Outro salão?</button>
         )}
+        <PoweredBy by={tenant.powered_by} />
       </form>
     </div>
   );

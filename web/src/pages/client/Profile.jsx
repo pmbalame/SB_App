@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
-import { ErrorBox, Field } from '../../components/ui';
+import { ErrorBox, Field, PoweredBy } from '../../components/ui';
+import { useTenant } from '../../tenant';
 
 /** Client profile: personal data and password change. */
 export default function Profile() {
   const { user, setUser, logout } = useAuth();
+  const { tenant } = useTenant();
   const [f, setF] = useState({ name: user.name, email: user.email || '', birthdate: user.birthdate || '', current_password: '', new_password: '' });
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -38,6 +40,7 @@ export default function Profile() {
         <button className="btn primary">Guardar</button>
         <button type="button" className="btn ghost" onClick={logout}>Terminar sessão</button>
       </div>
+      <PoweredBy by={tenant.powered_by} />
     </form>
   );
 }

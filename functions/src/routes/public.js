@@ -8,7 +8,7 @@ const { HttpError, check } = require('../util');
 /** Platform branding/config needed by the login screen (no secrets). */
 router.get('/platform', async (req, res) => {
   const p = await getPlatform();
-  res.json({ app_name: p.app_name, base_domain: p.base_domain, app_url: p.app_url, support_email: p.support_email, allow_self_signup: p.allow_self_signup });
+  res.json({ app_name: p.app_name, company_name: p.company_name, company_url: p.company_url, trial_days: p.trial_days, base_domain: p.base_domain, app_url: p.app_url, support_email: p.support_email, allow_self_signup: p.allow_self_signup });
 });
 
 /**

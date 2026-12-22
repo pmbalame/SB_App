@@ -11,7 +11,7 @@ let ready = null;
 /** Loads the web config (build-time JSON, emulator demo config or Hosting's init.json). */
 async function loadConfig() {
   if (import.meta.env.VITE_FIREBASE_CONFIG) return JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG);
-  if (USE_EMULATORS) return { apiKey: 'demo-key', projectId: import.meta.env.VITE_FIREBASE_PROJECT || 'demo-sbapp', authDomain: 'localhost' };
+  if (USE_EMULATORS) return { apiKey: 'demo-key', projectId: import.meta.env.VITE_FIREBASE_PROJECT || 'demo-stayplus', authDomain: 'localhost' };
   const res = await fetch('/__/firebase/init.json');
   if (!res.ok) throw new Error('Firebase config not found');
   return res.json();

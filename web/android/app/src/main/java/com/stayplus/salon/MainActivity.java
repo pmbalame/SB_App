@@ -1,4 +1,4 @@
-package com.sbapp.salao;
+package com.stayplus.salon;
 
 import com.getcapacitor.BridgeActivity;
 
