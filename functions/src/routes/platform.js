@@ -7,6 +7,7 @@ const {
   getPlatform, invalidateTenant, invalidatePlatform, DEFAULT_PLATFORM, DEFAULT_BRANDING, PLAN_KEYS, FEATURES, normalize,
 } = require('../tenant');
 const { createTenant } = require('../provision');
+const { notifyStaff } = require('../notify');
 const { HttpError, check, round2, today, isDate } = require('../util');
 
 /** Super-admin login with email + password; returns a Firebase custom token. */
@@ -137,6 +138,10 @@ router.post('/invoices', async (req, res) => {
     amount, currency: platform.billing_currency, status: 'open',
     due_date: isDate(b.due_date) ? b.due_date : today(), created_at: new Date().toISOString(),
   });
+  await notifyStaff(t.id, {
+    title: 'Nova fatura da plataforma', body: `${plan.name} · ${amount} ${platform.billing_currency}. Veja os dados de pagamento em "Plano e faturação".`,
+    type: 'billing', link: '/gestao/plano',
+  }, ['admin']);
   res.status(201).json({ id: ref.id });
 });
 
@@ -171,6 +176,9 @@ router.put('/invoices/:id', async (req, res) => {
   });
   const inv = withId(await ref.get());
   invalidateTenant(inv.tenant_id);
+  if (inv.status === 'paid') {
+    await notifyStaff(inv.tenant_id, { title: `Pagamento recebido ✓ Plano ${inv.plan_name} ativo`, body: `Fatura ${inv.number}. Obrigado!`, type: 'billing', link: '/gestao/plano' }, ['admin']);
+  }
   res.json(inv);
 });
 

@@ -263,3 +263,49 @@ test('plans: basic salon keeps the system theme and is limited; paying an invoic
   assert.equal(pp.body.amount, 15000);
   assert.equal((await call('PUT', '/domain', { tenant: B, token: adm, body: { custom_domain: 'basico.co.mz' } })).status, 200);
 });
+
+test('notifications: inbox, push devices, reminders and announcements', async () => {
+  const { sent } = require('../src/notify');
+  const { runJobs } = require('../src/jobs');
+  const inbox = async (token) => (await call('GET', '/notifications', { tenant: T, token })).body;
+  // Client registers a device; staff registers too
+  assert.equal((await call('POST', '/push-tokens', { tenant: T, token: tok.client, body: { token: 'fake-device-token-client-0123456789', platform: 'android' } })).status, 201);
+  await call('POST', '/push-tokens', { tenant: T, token: tok.manager, body: { token: 'fake-device-token-manager-0123456789', platform: 'web' } });
+  // Client books in the app -> staff alert (inbox + push)
+  const before = sent.length;
+  const day = openDay(2);
+  const r = await call('POST', '/appointments', { tenant: T, token: tok.client, body: { service_id: services[0].id, start_at: `${day}T16:00` } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const mgr = await inbox(tok.manager);
+  assert.ok(mgr.items.some((n) => n.type === 'booking' && n.body.includes('Cliente Um')));
+  assert.ok(sent.slice(before).some((m) => m.title.includes('pedido') || m.title.includes('marcação')));
+  // Staff confirms -> client alert
+  await call('PATCH', `/appointments/${r.body.id}`, { tenant: T, token: tok.manager, body: { status: 'confirmado' } });
+  let cl = await inbox(tok.client);
+  assert.ok(cl.items.some((n) => n.title.startsWith('Marcação confirmada')));
+  assert.ok(cl.unread >= 1);
+  // Reminder job: 24 h before (run the job as if it were 20 h before the booking)
+  const at = new Date(Date.parse(`${day}T16:00:00+02:00`) - 20 * 3600e3);
+  const j = await runJobs(at);
+  assert.ok(j.reminders >= 1, JSON.stringify(j));
+  cl = await inbox(tok.client);
+  assert.ok(cl.items.some((n) => n.type === 'reminder'));
+  assert.equal((await runJobs(at)).reminders, 0); // sent only once
+  // Promotion announcement reaches the client inbox, once per day
+  const p = await call('POST', '/promotions', { tenant: T, token: tok.admin, body: { name: 'Semana do cabelo', type: 'percent', value: 10 } });
+  const a1 = await call('POST', `/promotions/${p.body.id}/announce`, { tenant: T, token: tok.admin });
+  assert.equal(a1.status, 200);
+  assert.ok(a1.body.devices >= 1);
+  assert.equal((await call('POST', `/promotions/${p.body.id}/announce`, { tenant: T, token: tok.admin })).status, 429);
+  cl = await inbox(tok.client);
+  assert.ok(cl.items.some((n) => n.broadcast && n.title.includes('Semana do cabelo')));
+  // Mark all read; preferences
+  await call('POST', '/notifications/read', { tenant: T, token: tok.client, body: { all: true } });
+  assert.equal((await inbox(tok.client)).unread, 0);
+  const pr = await call('PUT', '/notifications/prefs', { tenant: T, token: tok.client, body: { promos: false } });
+  assert.equal(pr.body.promos, false);
+  assert.equal((await call('GET', '/auth/me', { tenant: T, token: tok.client })).body.notify_prefs.promos, false);
+  // Other users can't read someone else's alert
+  const foreign = mgr.items[0].id;
+  assert.equal((await call('POST', '/notifications/read', { tenant: T, token: tok.client, body: { id: foreign } })).status, 404);
+});

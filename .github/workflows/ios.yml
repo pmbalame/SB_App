@@ -1,0 +1,101 @@
+# Builds the iOS app (Stay+ Salon, bundle id com.stayplus.salon).
+#   - Always: a Simulator build (.app zipped) as a workflow artifact, to try it in the Xcode Simulator.
+#   - With Apple secrets: a signed build uploaded to TestFlight, so testers install it with the TestFlight app.
+# Runs after each staging deploy, or by hand: Actions > iOS app > Run workflow.
+#
+# TestFlight needs an Apple Developer account (99 USD/year) and these repository secrets:
+#   APPLE_TEAM_ID          10-character Team ID (developer.apple.com > Membership)
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   App Store Connect API key (Users and Access > Integrations > Keys,
+#                                           role "App Manager" or "Admin"); ASC_KEY_P8 = content of the .p8 file
+# Create the app once in App Store Connect with bundle id com.stayplus.salon.
+# Push on iOS: upload an APNs Auth Key in Firebase console > Project settings > Cloud Messaging > Apple app.
+name: iOS app
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Firebase environment the app connects to
+        type: choice
+        options: [staging, production]
+        default: staging
+  workflow_call:
+    inputs:
+      environment: { type: string, default: staging }
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Firebase config for the app
+        env:
+          ENV_NAME: ${{ inputs.environment }}
+          SA_STAGING: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+          SA_PROD: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROD }}
+        run: |
+          if [ "$ENV_NAME" = "production" ]; then P="${{ vars.FIREBASE_PROJECT_PROD }}"; SA="$SA_PROD"; else P="${{ vars.FIREBASE_PROJECT_STAGING }}"; SA="$SA_STAGING"; fi
+          if [ -z "$P" ] || [ -z "$SA" ]; then echo "::error::Configure FIREBASE_PROJECT_* variables and FIREBASE_SERVICE_ACCOUNT_* secrets first (README > Deploy)."; exit 1; fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          CFG=$(node scripts/firebase-app-config.js "$P" web)
+          node scripts/firebase-app-config.js "$P" ios web/ios/App/App/GoogleService-Info.plist
+          {
+            echo "VITE_API_URL=https://$P.web.app"
+            echo "VITE_FIREBASE_CONFIG=$CFG"
+            if [ -n "${{ vars.APP_TENANT }}" ]; then echo "VITE_TENANT=${{ vars.APP_TENANT }}"; echo "VITE_LOCK_TENANT=true"; fi
+          } > web/.env.production.local
+      - name: Build web app and sync iOS project
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+      - name: Simulator build (no signing)
+        working-directory: web/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            MARKETING_VERSION=2.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO build
+          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/stayplus-salon-ios-simulator-${{ github.run_number }}.zip" App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-${{ inputs.environment }}
+          path: stayplus-salon-ios-simulator-*.zip
+      - name: Check TestFlight secrets
+        id: signing
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -n "$TEAM" ] && [ -n "$KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
+            echo "::notice::Apple secrets not set: only the Simulator build was made. See the comments at the top of ios.yml."; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Archive and upload to TestFlight
+        if: steps.signing.outputs.ok == 'true'
+        working-directory: web/ios/App
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey.p8"; printf '%s' "$ASC_KEY_P8" > "$KEY"
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
+          # Production push environment for TestFlight / App Store builds
+          /usr/libexec/PlistBuddy -c "Set :aps-environment production" App/App.entitlements
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION=2.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} $AUTH archive
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" $AUTH
+          echo "::notice::Build 2.0.${{ github.run_number }} uploaded to TestFlight. It appears in App Store Connect after Apple's processing (about 10-30 minutes)."

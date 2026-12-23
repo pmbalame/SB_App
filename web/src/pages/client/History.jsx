@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { fmtDateTime, money, nowStr } from '../../format';
 import { ErrorBox, Stars, StatusBadge, useLoad } from '../../components/ui';
@@ -10,6 +11,13 @@ export default function History() {
   const { data, error, reload } = useLoad(() => api('/appointments?order=desc'));
   useClientLive(reload);
   const [rating, setRating] = useState(null);
+  const [params, setParams] = useSearchParams();
+  // Opened from the "Como correu?" notification: /historico?avaliar=<appointment id>
+  useEffect(() => {
+    const id = params.get('avaliar');
+    const a = id && data?.find((x) => x.id === id);
+    if (a) { if (a.status === 'concluido' && !a.rating) setRating(a); setParams({}, { replace: true }); }
+  }, [data, params, setParams]);
   const past = (data || []).filter((a) => a.status === 'concluido' || a.status === 'faltou' || a.status === 'cancelado' || a.end_at < nowStr());
   const done = past.filter((a) => a.status === 'concluido');
   const total = done.reduce((s, a) => s + a.price, 0);

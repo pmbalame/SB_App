@@ -1,5 +1,5 @@
 # Deploys to Firebase: branch "staging" -> staging project, branch "master" -> production project.
-# After a staging deploy it builds the test APK (see android.yml).
+# After a staging deploy it builds the test Android APK (android.yml) and the iOS app (ios.yml).
 #
 # One-time setup (Settings > Secrets and variables > Actions):
 #   Variables: FIREBASE_PROJECT_STAGING, FIREBASE_PROJECT_PROD   (Firebase project ids)
@@ -40,9 +40,12 @@ jobs:
           echo "project=$P" >> "$GITHUB_OUTPUT"; echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         if: steps.env.outputs.ok == 'true'
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - name: Install and build
         if: steps.env.outputs.ok == 'true'
+        env:
+          # Web push key (Firebase console > Project settings > Cloud Messaging > Web Push certificates)
+          VITE_FIREBASE_VAPID_KEY: ${{ github.ref_name == 'master' && vars.FIREBASE_VAPID_KEY_PROD || vars.FIREBASE_VAPID_KEY_STAGING }}
         run: |
           (cd functions && npm ci)
           (cd web && npm ci && npm run build)
@@ -61,6 +64,14 @@ jobs:
           COUNTER_PASSWORD: ${{ secrets.COUNTER_PASSWORD }}
           APP_URL: https://${{ steps.env.outputs.project }}.web.app
         run: node scripts/bootstrap.js ${{ github.ref_name != 'master' && vars.SEED_DEMO == 'true' && '--demo' || '' }}
+
+  ios:
+    needs: deploy
+    if: needs.deploy.outputs.deployed == 'true' && github.ref_name == 'staging'
+    uses: ./.github/workflows/ios.yml
+    with:
+      environment: staging
+    secrets: inherit
 
   apk:
     needs: deploy

@@ -2,12 +2,12 @@
 // so every tenant keeps its own time zone (tenant.settings.timezone) and comparisons are plain string compares.
 const pad = (n) => String(n).padStart(2, '0');
 
-/** Current local date-time ("YYYY-MM-DDTHH:MM") in the given IANA time zone. */
-function localNow(tz = 'Africa/Maputo') {
+/** Local date-time ("YYYY-MM-DDTHH:MM") in the given IANA time zone, now or at a given instant. */
+function localNow(tz = 'Africa/Maputo', at = new Date()) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {
       timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    }).formatToParts(new Date()).map((x) => [x.type, x.value]),
+    }).formatToParts(at).map((x) => [x.type, x.value]),
   );
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
@@ -81,7 +81,11 @@ function randomCode(len = 8) {
 /** Rounds money to 2 decimals. */
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+/** "1 500 MT" style amount for alert texts. */
+const money = (v, cur = 'MT') => `${new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 }).format(Number(v) || 0)} ${cur}`;
+
 module.exports = {
+  money,
   localNow, today, toMinutes, fromMinutes, addMinutes, addDays, weekday, isDate, isDateTime,
   normLogin, slugify, HttpError, check, randomCode, round2,
 };

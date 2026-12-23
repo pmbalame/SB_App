@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS = {
   slot_minutes: 30,
   points_per_currency: 0.01, // 1 point per 100 currency units
   auto_confirm: false, // true = client bookings are confirmed without staff review
+  reminder_hours: [24, 2], // reminders sent to clients this many hours before a booking ([] = none)
   payment_methods: ['Numerário', 'M-Pesa', 'e-Mola', 'Cartão', 'Transferência', 'Vale-oferta'],
   phone: '',
   address: '',

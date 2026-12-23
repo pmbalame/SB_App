@@ -4,11 +4,13 @@
 //   manager -> dashboard, agenda, clients, gift cards (no booking)
 //   admin   -> everything, incl. reports, prices, promotions, branding, assessment, team, settings/domain
 import { useEffect } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { enablePush, resumePush } from './push';
+import { Capacitor } from '@capacitor/core';
 import { isStaff, useAuth } from './auth';
 import { useTenant, logoOf } from './tenant';
 import { connectRealtime, disconnectRealtime, useRealtime } from './realtime';
-import { askNotificationPermission, notify } from './notify';
+import { notify } from './notify';
 import { fmtDateTime } from './format';
 import { STATUS_MSG } from './pages/client/Home';
 import Layout from './components/Layout';
@@ -79,7 +81,12 @@ export default function App() {
   const { tenant, refresh } = useTenant();
 
   useEffect(() => {
-    if (user) { connectRealtime(tenant.id, user); askNotificationPermission(); }
+    if (user) {
+      connectRealtime(tenant.id, user);
+      // Phones: ask once for notification permission and register for push. Browsers: only when the
+      // user taps "Ativar notificações" (bell/profile), because browsers block prompts without a tap.
+      if (user.role !== 'counter') (Capacitor.isNativePlatform() ? enablePush() : resumePush()).catch(() => {});
+    }
     else disconnectRealtime();
     return disconnectRealtime;
   }, [user, tenant.id]);
@@ -92,6 +99,7 @@ export default function App() {
   return (
     <>
       <Toasts />
+      <PushNavigator />
       {user.role === 'counter' ? (
         <Routes>
           <Route path="/balcao" element={<Layout items={COUNTER_NAV} subtitle="BALCÃO" />}>
@@ -138,6 +146,17 @@ export default function App() {
       )}
     </>
   );
+}
+
+/** Opens the screen a tapped push notification points to (event sent by push.js / the service worker). */
+function PushNavigator() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const f = (e) => navigate(e.detail);
+    window.addEventListener('sb:navigate', f);
+    return () => window.removeEventListener('sb:navigate', f);
+  }, [navigate]);
+  return null;
 }
 
 /** Tells the client when the salon changes the status of one of their bookings. */

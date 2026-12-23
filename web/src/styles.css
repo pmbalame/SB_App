@@ -243,3 +243,24 @@ code { background: var(--card-2); padding: 0 .35em; border-radius: 6px; }
   color: var(--muted); font-size: .72rem; line-height: 1.25; background: var(--bg-2); }
 .logo-box.placeholder.click { cursor: pointer; }
 .logo-box.placeholder.click:hover { border-color: var(--gold); color: var(--text); }
+
+/* Alerts bell */
+.bell { position: relative; }
+.bell-btn { position: relative; font-size: 1.05rem; padding: .35rem .6rem; }
+.bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--danger); color: #fff; font-size: .68rem; font-weight: 700; line-height: 18px; text-align: center; }
+.bell-panel { position: absolute; right: 0; top: calc(100% + 6px); width: min(360px, 92vw); max-height: 70vh; overflow: auto; z-index: 60;
+  display: flex; flex-direction: column; gap: .6rem; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+.sidebar .bell-panel { left: 0; right: auto; }
+.bell-push { display: flex; flex-direction: column; gap: .4rem; padding: .6rem; border-radius: 10px; background: color-mix(in srgb, var(--gold), transparent 88%); }
+.bell-list { display: flex; flex-direction: column; gap: 2px; }
+.bell-item { display: flex; gap: .6rem; text-align: left; background: none; border: 0; color: var(--text); padding: .55rem .4rem; border-radius: 10px; cursor: pointer; font: inherit; }
+.bell-item:hover { background: var(--card-2); }
+.bell-item span.grow { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.bell-item.unread { background: color-mix(in srgb, var(--gold), transparent 90%); }
+.bell-item.unread b::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--gold); vertical-align: middle; }
+.bell-ico { width: 1.4rem; text-align: center; flex: none; }
+.sidebar .bell-panel { top: auto; bottom: calc(100% + 6px); }
+@media (max-width: 900px) {
+  .topbar .bell-panel { position: fixed; top: calc(env(safe-area-inset-top) + 60px); left: 8px; right: 8px; width: auto; }
+}

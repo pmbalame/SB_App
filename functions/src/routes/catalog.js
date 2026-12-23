@@ -116,6 +116,7 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
   s.closed_weekdays = (s.closed_weekdays || []).map(Number).filter((d) => d >= 0 && d <= 6);
   s.payment_methods = (s.payment_methods || []).map(String).filter(Boolean);
   s.auto_confirm = !!s.auto_confirm;
+  s.reminder_hours = [...new Set((Array.isArray(s.reminder_hours) ? s.reminder_hours : []).map(Number).filter((h) => h > 0 && h <= 72))].sort((a, b) => b - a);
   await saveSection(req, 'settings', s);
   res.json(s);
 });

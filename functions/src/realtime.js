@@ -35,4 +35,4 @@ const emitStaff = (tid, event, payload = {}) => pulse(tid, 'staff', event, paylo
 /** Notifies every client device of the salon (branding/settings changed). */
 const emitPublic = (tid, event, payload = {}) => pulse(tid, 'public', event, payload);
 
-module.exports = { emitAppointment, emitStaff, emitPublic };
+module.exports = { pulse, emitAppointment, emitStaff, emitPublic };

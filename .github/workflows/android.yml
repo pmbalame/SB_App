@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 } # Capacitor 9 CLI needs Node 24
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - name: Firebase config for the app
@@ -37,7 +37,9 @@ jobs:
           if [ -z "$P" ] || [ -z "$SA" ]; then echo "::error::Configure FIREBASE_PROJECT_* variables and FIREBASE_SERVICE_ACCOUNT_* secrets first (README > Deploy)."; exit 1; fi
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          CFG=$(node scripts/firebase-web-config.js "$P")
+          CFG=$(node scripts/firebase-app-config.js "$P" web)
+          # Push notifications: the Android app's Firebase config (created in the project if missing)
+          node scripts/firebase-app-config.js "$P" android web/android/app/google-services.json
           {
             echo "VITE_API_URL=https://$P.web.app"
             echo "VITE_FIREBASE_CONFIG=$CFG"

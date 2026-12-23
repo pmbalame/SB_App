@@ -7,6 +7,7 @@ const { requireAuth, requireRole, isStaff, BOOKING_ROLES } = require('../auth');
 const { createUserTx } = require('../provision');
 const { activePromotions, quote } = require('../pricing');
 const { emitAppointment } = require('../realtime');
+const alerts = require('../alerts');
 const {
   HttpError, check, addMinutes, toMinutes, fromMinutes, weekday, isDate, isDateTime, localNow, normLogin, round2,
 } = require('../util');
@@ -162,7 +163,7 @@ router.post('/appointments', requireAuth, requireRole(...BOOKING_ROLES), async (
     tx.set(ref, data);
     return { id: ref.id, ...data };
   });
-  emitAppointment(tid, 'created', appt);
+  await Promise.all([emitAppointment(tid, 'created', appt), alerts.bookingCreated(tid, appt)]); // finish before replying (functions pause after the response)
   res.status(201).json(appt);
 });
 
@@ -193,13 +194,15 @@ router.patch('/appointments/:id', requireAuth, async (req, res) => {
     check(appt.start_at > localNow(st.timezone), 'Esta marcação já começou.');
     await ref.update({ status: 'cancelado', updated_at: new Date().toISOString() });
     const full = { ...appt, status: 'cancelado' };
-    emitAppointment(tid, 'updated', full);
+    await Promise.all([emitAppointment(tid, 'updated', full), alerts.bookingChanged(tid, appt, full, user)]);
     return res.json(full);
   }
 
+  let prev = null; // appointment before the change (for the client alert)
   const full = await db.runTransaction(async (tx) => {
     const appt = withId(await tx.get(ref));
     check(appt, 'Marcação não encontrada.', 404);
+    prev = appt;
     const next = { ...appt };
     if (b.status !== undefined) {
       check(STATUSES.includes(b.status), 'Estado inválido.');
@@ -225,6 +228,7 @@ router.patch('/appointments/:id', requireAuth, async (req, res) => {
       Object.assign(next, { professional_id: pro.id, professional_name: pro.name, professional_color: pro.color });
     }
     const moved = next.start_at !== appt.start_at || next.end_at !== appt.end_at || next.professional_id !== appt.professional_id;
+    if (next.start_at !== appt.start_at) next.reminders_sent = []; // new time -> reminders again
     let lockRef = null;
     if (moved && !INACTIVE.includes(next.status)) {
       lockRef = col(tid, 'day_locks').doc(next.date);
@@ -287,7 +291,7 @@ router.patch('/appointments/:id', requireAuth, async (req, res) => {
     tx.set(ref, data);
     return { id, ...data };
   });
-  emitAppointment(tid, 'updated', full);
+  await Promise.all([emitAppointment(tid, 'updated', full), alerts.bookingChanged(tid, prev, full, user)]);
   res.json(full);
 });
 
@@ -312,7 +316,7 @@ router.post('/appointments/:id/rate', requireAuth, async (req, res) => {
   const upd = { rating, review: String(req.body.review || '').slice(0, 1000), answers, rated_at: new Date().toISOString() };
   await ref.update(upd);
   const full = { ...appt, ...upd };
-  emitAppointment(req.tid, 'rated', full);
+  await Promise.all([emitAppointment(req.tid, 'rated', full), alerts.bookingRated(req.tid, full)]);
   res.json(full);
 });
 

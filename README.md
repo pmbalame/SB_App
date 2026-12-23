@@ -5,7 +5,8 @@ Multi-salon booking and management platform sold to beauty salons on three plans
 loyalty rewards, post-service assessment, team and domain.
 
 - **Web app** (also installable as a PWA) on Firebase Hosting
-- **Android app** (Capacitor) for clients and staff
+- **Android and iOS apps** (Capacitor) for clients and staff
+- **Notifications**: alerts inbox (🔔) in every app + push messages (Firebase Cloud Messaging) on Android, iOS and the web
 - **API**: one Cloud Function (`api`, Express) + **Firestore** + **Firebase Auth**
 - **Real time**: Firestore listeners on small "pulse" documents (no socket server)
 
@@ -60,6 +61,29 @@ To use an official Stay+ logo, replace `web/public/logo.svg` and the PNG icons i
 - **Assessment after the service**: configurable questionnaire (stars or text) + overall rating and comment; results and comments in Reports.
 - **Domain**: salon link `https://<site>/s/<salon-code>`, optional `<code>.<base-domain>` subdomain, own domain request (activated by the platform admin).
 - **Reports**: revenue by day/service/professional/payment, discounts, promotions used, app vs walk-in bookings, assessment averages, CSV export.
+
+## Notifications and alerts
+
+Every alert goes to the user's **inbox** (🔔 in the app, with unread counter) and, when the user allowed notifications
+on a device, as a **push message** to that device even if the app is closed. Tapping it opens the right screen.
+
+| Event | Who is told |
+|---|---|
+| Client books in the app | salon admin + managers ("Novo pedido de marcação") |
+| Counter books a walk-in | the client, if they have the app |
+| Booking confirmed / rescheduled / cancelled by the salon | the client |
+| Client cancels | admin + managers |
+| Service completed | the client: "Como correu?" → opens the assessment |
+| Client rates a service | admin (low ratings flagged ⚠) |
+| Reminder 24 h / 2 h / 1 h before (salon setting) | the client (scheduled job, every 15 min) |
+| Promotion announced (📣 in Promoções, once a day) | all clients (inbox + push) |
+| Gift card issued to a client's phone, reward redeemed | the client |
+| Invoice issued, payment received, trial ending (7/1 days), renewal (30/7 days), payment overdue (weekly) | salon admin |
+
+Clients choose in *Perfil → Notificações*: reminders, promotions, push on/off.
+Code: `functions/src/notify.js` (inbox + FCM), `functions/src/alerts.js` (texts), `functions/src/jobs.js`
+(reminders, billing alerts; Cloud Function `jobs`), `web/src/push.js`, `web/src/components/Bell.jsx`, `web/public/sw.js`.
+On the emulator and in tests, push messages are not sent (only the inbox); see `notify.sent`.
 
 ## Project layout
 
@@ -155,7 +179,12 @@ For each environment (e.g. `stayplus-salon-staging` and `stayplus-salon-prod`) i
 2. **Build → Firestore Database → Create database** (production mode). Location: `africa-south1` (Johannesburg) or `eur3`.
 3. **Build → Authentication → Get started** (no sign-in provider needs to be enabled; the app uses custom tokens).
 4. **Project settings → Your apps → Add app → Web** (any name). The APK pipeline reads this config.
-5. Allow the API to sign login tokens — in Google Cloud Shell (top-right of console.cloud.google.com):
+5. **Cloud Messaging (push)**: Project settings → Cloud Messaging →
+   - *Web Push certificates* → **Generate key pair**; copy the key into the GitHub variable `FIREBASE_VAPID_KEY_STAGING` / `_PROD`.
+   - *Apple app configuration* (for iOS push) → upload an **APNs Authentication Key** (.p8) created at
+     developer.apple.com → Certificates, IDs & Profiles → Keys (enable "Apple Push Notifications service"), with your Team ID and Key ID.
+   The Android and iOS apps are registered in the project automatically by the build workflows (`scripts/firebase-app-config.js`).
+6. Allow the API to sign login tokens — in Google Cloud Shell (top-right of console.cloud.google.com):
 
    ```bash
    gcloud services enable iamcredentials.googleapis.com --project PROJECT_ID
@@ -165,9 +194,9 @@ For each environment (e.g. `stayplus-salon-staging` and `stayplus-salon-prod`) i
    SA=$(gcloud projects describe PROJECT_ID --format='value(projectNumber)')-compute@developer.gserviceaccount.com && gcloud iam service-accounts add-iam-policy-binding $SA --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator --project PROJECT_ID
    ```
 
-6. **Service account for GitHub**: console.cloud.google.com → IAM → Service accounts → Create, with roles
+7. **Service account for GitHub**: console.cloud.google.com → IAM → Service accounts → Create, with roles
    *Firebase Admin*, *Cloud Functions Admin*, *Cloud Run Admin*, *Service Account User*, *Artifact Registry Administrator*,
-   *Cloud Build Editor*, *Firebase Hosting Admin*, *API Keys Viewer*. Then **Keys → Add key → JSON** and download it.
+   *Cloud Build Editor*, *Firebase Hosting Admin*, *API Keys Viewer*, *Cloud Scheduler Admin* (for the reminders job). Then **Keys → Add key → JSON** and download it.
 
 ### 2. Configure GitHub (once)
 
@@ -178,6 +207,8 @@ Repository → **Settings → Secrets and variables → Actions**:
 | Variable | `FIREBASE_PROJECT_STAGING` | staging project id |
 | Variable | `FIREBASE_PROJECT_PROD` | production project id |
 | Variable | `SEED_DEMO` | `true` to fill staging with demo data (optional) |
+| Variable | `FIREBASE_VAPID_KEY_STAGING` / `FIREBASE_VAPID_KEY_PROD` | web push key (step 5) |
+| Secret | `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | optional: iOS TestFlight upload (see below) |
 | Variable | `APP_TENANT` | optional: build the APK for one salon only (otherwise testers type the salon code) |
 | Secret | `FIREBASE_SERVICE_ACCOUNT_STAGING` | content of the staging JSON key |
 | Secret | `FIREBASE_SERVICE_ACCOUNT_PROD` | content of the production JSON key |
@@ -213,6 +244,24 @@ It can also be built by hand: **Actions → Android APK → Run workflow** (choo
 
 Local build (Android Studio / SDK installed): fill `web/.env.production.local` (see `web/.env.example`), then
 `cd web && npm run android:apk` → `web/android/app/build/outputs/apk/debug/app-debug.apk`.
+
+## iOS app
+
+The iOS project is in `web/ios` (Capacitor 9, Swift Package Manager, bundle id `com.stayplus.salon`, iOS 16+).
+**Actions → iOS app** runs on a macOS runner after each staging deploy (or by hand):
+
+- always builds a **Simulator** version (artifact `ios-simulator-…`; unzip and drag `App.app` onto an Xcode Simulator);
+- with the Apple secrets, archives, signs (automatic signing with the App Store Connect API key) and **uploads to TestFlight**.
+  Testers install the *TestFlight* app on their iPhone and accept the invitation from App Store Connect → TestFlight.
+
+One-time Apple setup: Apple Developer Program (99 USD/year); in App Store Connect create the app with bundle id
+`com.stayplus.salon`; create an API key (Users and Access → Integrations → App Store Connect API, role *App Manager*)
+and save `ASC_KEY_ID`, `ASC_ISSUER_ID`, the .p8 content as `ASC_KEY_P8` and your `APPLE_TEAM_ID` as GitHub secrets;
+upload the APNs key to Firebase (Deploy step 5). Local build on a Mac: put `GoogleService-Info.plist` in
+`web/ios/App/App/` (`node scripts/firebase-app-config.js <project> ios web/ios/App/App/GoogleService-Info.plist`),
+then `cd web && npm run build && npx cap sync ios && npx cap open ios`.
+
+The Capacitor CLI (`npx cap …`) needs **Node.js 24**.
 
 For Google Play, build a signed App Bundle in Android Studio (*Build → Generate Signed App Bundle*).
 

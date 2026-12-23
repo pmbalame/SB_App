@@ -8,6 +8,12 @@ export default function Promotions() {
   const { data, error, reload } = useLoad(() => api('/promotions?all=1'));
   const services = useLoad(() => api('/services?all=1'));
   const [edit, setEdit] = useState(null);
+  /** Sends the promotion as a notification to every client (once a day per promotion). */
+  const announce = async (p) => {
+    if (!confirm(`Enviar "${p.name}" como notificação a todas as clientes?`)) return;
+    try { const r = await api(`/promotions/${p.id}/announce`, { method: 'POST' }); alert(`Anúncio enviado. ${r.clients} clientes com notificações ativas recebem no telemóvel; todas veem na caixa de alertas.`); }
+    catch (e) { alert(e.message); }
+  };
   const svcName = (id) => services.data?.find((s) => s.id === id)?.name || '?';
   return (
     <div className="stack">
@@ -19,7 +25,7 @@ export default function Promotions() {
       <ErrorBox error={error} />
       <div className="card table-wrap">
         <table>
-          <thead><tr><th>Promoção</th><th>Desconto</th><th>Serviços</th><th>Período</th><th>Código</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Promoção</th><th>Desconto</th><th>Serviços</th><th>Período</th><th>Código</th><th>Estado</th><th /></tr></thead>
           <tbody>
             {(data || []).map((p) => (
               <tr key={p.id} className="click" onClick={() => setEdit(p)} style={{ opacity: p.active ? 1 : 0.5 }}>
@@ -28,6 +34,7 @@ export default function Promotions() {
                 <td className="small">{p.service_ids.length ? p.service_ids.map(svcName).join(', ') : 'Todos'}</td>
                 <td className="small">{p.starts_on ? fmtDate(p.starts_on) : '—'} → {p.ends_on ? fmtDate(p.ends_on) : 'sem fim'}{p.weekdays?.length ? ` · ${p.weekdays.map((d) => WEEKDAYS[d].slice(0, 3)).join(', ')}` : ''}</td>
                 <td>{p.code || '—'}</td><td>{p.active ? 'Ativa' : 'Inativa'}</td>
+                <td onClick={(e) => e.stopPropagation()}>{p.active && <button className="btn sm" onClick={() => announce(p)} title="Enviar notificação a todas as clientes">📣 Anunciar</button>}</td>
               </tr>
             ))}
           </tbody>

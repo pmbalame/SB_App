@@ -7,10 +7,22 @@
   },
   "plugins": {
     "LocalNotifications": {
+      "smallIcon": "ic_stat_notify",
       "iconColor": "#8A5CF0"
+    },
+    "FirebaseMessaging": {
+      "presentationOptions": [
+        "alert",
+        "badge",
+        "sound"
+      ]
     }
   },
   "server": {
     "androidScheme": "https"
+  },
+  "ios": {
+    "backgroundColor": "#0f0e14",
+    "contentInset": "never"
   }
 }

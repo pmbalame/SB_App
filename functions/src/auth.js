@@ -87,6 +87,7 @@ const isStaff = (u) => STAFF_ROLES.includes(u?.role);
 const publicUser = (u) => ({
   id: u.id, name: u.name, phone: u.phone, email: u.email || '', role: u.role,
   points: u.points || 0, birthdate: u.birthdate || '',
+  notify_prefs: { push: true, promos: true, reminders: true, ...(u.notify_prefs || {}) },
 });
 
 module.exports = {

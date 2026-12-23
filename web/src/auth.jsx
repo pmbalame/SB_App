@@ -2,6 +2,7 @@
 // Firebase custom token; Firebase Auth then keeps the session (also across app restarts).
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onIdTokenChanged, signInWithCustomToken, signOut } from 'firebase/auth';
+import { disablePush } from './push';
 import { api } from './api';
 import { firebase } from './firebase';
 import { useTenant } from './tenant';
@@ -39,7 +40,8 @@ export function AuthProvider({ children }) {
     setUser(r.user);
   };
   /** Ends the session on this device. */
-  const logout = async () => { const { auth } = await firebase(); await signOut(auth); setUser(null); };
+  /** Signs out; this device first stops receiving the user's push notifications. */
+  const logout = async () => { await disablePush(); const { auth } = await firebase(); await signOut(auth); setUser(null); };
   /** Reloads the profile (e.g. after points change). */
   const refreshUser = useCallback(() => api('/auth/me').then(setUser), []);
 

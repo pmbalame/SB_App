@@ -8,14 +8,18 @@
     "preview": "vite preview",
     "android:sync": "vite build && cap sync android",
     "android:open": "cap open android",
-    "android:apk": "vite build && cap sync android && cd android && ./gradlew assembleDebug"
+    "android:apk": "vite build && cap sync android && cd android && ./gradlew assembleDebug",
+    "ios:sync": "vite build && cap sync ios",
+    "ios:open": "cap open ios"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@capacitor/android": "^9.2.0",
-    "@capacitor/core": "^9.2.0",
-    "@capacitor/local-notifications": "^9.0.0",
+    "@capacitor-firebase/messaging": "^9.0.0",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/local-notifications": "^9.0.1",
     "@fontsource/cinzel": "^5.3.1",
     "@fontsource/montserrat": "^5.3.1",
     "firebase": "^13.5.1",
@@ -24,10 +28,13 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.7.1",
+    "@capacitor/cli": "^9.2.1",
     "@vitejs/plugin-react": "^6.3.1",
     "vite": "^8.4.2"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
 }

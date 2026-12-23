@@ -55,6 +55,15 @@ export default function Settings() {
           </div>
         </Field>
         <label className="row small"><input type="checkbox" checked={!!f.auto_confirm} onChange={set('auto_confirm')} /> Confirmar automaticamente as marcações feitas na app</label>
+        <div className="stack">
+          <span className="small">Lembretes automáticos às clientes (notificação no telemóvel):</span>
+          <div className="row">
+            {[[24, '1 dia antes'], [2, '2 horas antes'], [1, '1 hora antes']].map(([h, l]) => (
+              <label key={h} className="row small"><input type="checkbox" checked={(f.reminder_hours || []).includes(h)}
+                onChange={(e) => { setF({ ...f, reminder_hours: e.target.checked ? [...(f.reminder_hours || []), h] : (f.reminder_hours || []).filter((x) => x !== h) }); setMsg(''); }} /> {l}</label>
+            ))}
+          </div>
+        </div>
         <ErrorBox error={error} />
         {msg && <div className="small" style={{ color: 'var(--ok)' }}>{msg}</div>}
         <button className="btn primary" onClick={save}>Guardar</button>

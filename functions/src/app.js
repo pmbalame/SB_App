@@ -19,6 +19,7 @@ api.use('/auth', require('./routes/auth'));
 api.use(require('./routes/catalog'));
 api.use(require('./routes/appointments'));
 api.use(require('./routes/marketing'));
+api.use(require('./routes/notifications'));
 api.use(require('./routes/management')); // must stay last: it applies requireAuth to the rest
 app.use('/api', api);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));

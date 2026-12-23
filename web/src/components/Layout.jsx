@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { hasFeature, logoOf, useTenant } from '../tenant';
 import { LiveIndicator, PoweredBy } from './ui';
+import Bell from './Bell';
 
 /**
  * App frame: sidebar on desktop, top bar + bottom navigation on phones. Shows the salon's logo/name.
@@ -30,7 +31,7 @@ export default function Layout({ items, subtitle }) {
           ))}
         </nav>
         <div className="foot stack">
-          <LiveIndicator />
+          <div className="row between"><LiveIndicator />{user.role !== 'counter' && <Bell />}</div>
           <div className="small"><b>{user.name}</b><div className="muted">{user.phone}</div></div>
           <button className="btn sm block" onClick={logout}>Terminar sessão</button>
           <PoweredBy by={tenant.powered_by} />
@@ -39,7 +40,7 @@ export default function Layout({ items, subtitle }) {
       <div className="grow" style={{ minWidth: 0 }}>
         <header className="topbar">
           {brand}
-          <div className="row"><LiveIndicator /><button className="btn sm ghost" onClick={logout}>Sair</button></div>
+          <div className="row">{user.role !== 'counter' && <Bell />}<LiveIndicator /><button className="btn sm ghost" onClick={logout}>Sair</button></div>
         </header>
         <main className="main"><Outlet /></main>
         <nav className="bottom-nav">

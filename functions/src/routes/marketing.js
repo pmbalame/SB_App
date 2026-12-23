@@ -3,6 +3,8 @@ const router = require('express').Router();
 const { db, col, rows, withId } = require('../firebase');
 const { requireAuth, requireRole } = require('../auth');
 const { requireFeature, hasFeature } = require('../tenant');
+const { notifyUser, broadcastClients } = require('../notify');
+const { money } = require('../util');
 const { emitStaff, emitPublic } = require('../realtime');
 const { check, isDate, randomCode, round2, normLogin, today } = require('../util');
 
@@ -20,7 +22,7 @@ function promoFields(b) {
     name: b.name.trim(), description: b.description || '', type: b.type === 'percent' ? 'percent' : 'fixed', value,
     service_ids: (b.service_ids || []).map(String), weekdays: (b.weekdays || []).map(Number),
     starts_on: b.starts_on || '', ends_on: b.ends_on || '',
-    code: String(b.code || '').trim().toUpperCase(), active: !!b.active,
+    code: String(b.code || '').trim().toUpperCase(), active: b.active !== false,
   };
 }
 
@@ -46,6 +48,25 @@ router.put('/promotions/:id', requireAuth, requireRole('admin'), requireFeature(
   emitStaff(req.tid, 'catalog'); emitPublic(req.tid, 'catalog');
   res.json(withId(await ref.get()));
 });
+/**
+ * Announces a promotion to every client (inbox + push). Allowed once per promotion per day
+ * so clients aren't spammed.
+ */
+router.post('/promotions/:id/announce', requireAuth, requireRole('admin'), requireFeature('promotions'), async (req, res) => {
+  const ref = col(req.tid, 'promotions').doc(req.params.id);
+  const p = withId(await ref.get());
+  check(p?.active, 'Promoção não encontrada ou inativa.', 404);
+  const d = today(req.tenant.settings.timezone);
+  check(p.announced_on !== d, 'Esta promoção já foi anunciada hoje.', 429);
+  const off = p.type === 'percent' ? `${p.value}% de desconto` : `${money(p.value, req.tenant.settings.currency)} de desconto`;
+  const r = await broadcastClients(req.tid, {
+    title: `🎉 ${p.name}`, body: `${p.description || off}${p.code ? ` · Código ${p.code}` : ''}${p.ends_on ? ` · até ${p.ends_on.split('-').reverse().join('/')}` : ''}`,
+    type: 'promo', link: '/ofertas',
+  });
+  await ref.update({ announced_on: d });
+  res.json(r);
+});
+
 router.delete('/promotions/:id', requireAuth, requireRole('admin'), async (req, res) => {
   await col(req.tid, 'promotions').doc(req.params.id).delete();
   emitStaff(req.tid, 'catalog');
@@ -67,6 +88,17 @@ router.get('/gift-cards', requireAuth, async (req, res) => {
   res.json(list.sort((a, b) => b.created_at.localeCompare(a.created_at)));
 });
 
+/** Tells the gift card's recipient, when they have an account in the salon. */
+async function giftAlert(req, code, card) {
+  if (!card.recipient_phone) return;
+  const l = await col(req.tid, 'logins').doc(card.recipient_phone).get();
+  if (!l.exists) return;
+  await notifyUser(req.tid, l.data().user_id, {
+    title: '🎁 Recebeu um vale-oferta!', type: 'gift', link: '/ofertas',
+    body: `${money(card.value, req.tenant.settings.currency)}${card.buyer_name ? ` oferecido por ${card.buyer_name}` : ''} · código ${code}`,
+  });
+}
+
 /** Issues a new gift card with a unique random code (admin/manager, e.g. when one is sold at the desk). */
 router.post('/gift-cards', requireAuth, requireRole('admin', 'manager'), requireFeature('gifts'), async (req, res) => {
   const b = req.body;
@@ -84,6 +116,7 @@ router.post('/gift-cards', requireAuth, requireRole('admin', 'manager'), require
     const code = randomCode(8);
     try {
       await col(req.tid, 'gift_cards').doc(code).create(card);
+      await giftAlert(req, code, card);
       return res.status(201).json({ id: code, code, ...card });
     } catch (e) {
       if (e.code !== 6) throw e;
@@ -116,7 +149,7 @@ router.get('/rewards', requireAuth, async (req, res) => {
 function rewardFields(b) {
   check(b.name?.trim(), 'Indique o nome da recompensa.');
   check(Number(b.points_cost) > 0, 'Indique quantos pontos custa.');
-  return { name: b.name.trim(), description: b.description || '', points_cost: Math.round(Number(b.points_cost)), active: !!b.active };
+  return { name: b.name.trim(), description: b.description || '', points_cost: Math.round(Number(b.points_cost)), active: b.active !== false };
 }
 router.post('/rewards', requireAuth, requireRole('admin'), requireFeature('gifts'), async (req, res) => {
   const ref = await col(req.tid, 'rewards').add(rewardFields(req.body));
@@ -142,9 +175,12 @@ router.post('/clients/:id/redeem', requireAuth, requireRole('admin', 'manager'),
       client_id: client.id, client_name: client.name, reward_id: reward.id, reward_name: reward.name,
       points: reward.points_cost, by: req.user.id, created_at: new Date().toISOString(),
     });
-    return { points: client.points - reward.points_cost };
+    return { points: client.points - reward.points_cost, client_id: client.id, reward: reward.name };
   });
-  res.json(result);
+  await notifyUser(tid, result.client_id, {
+    title: 'Recompensa trocada ✓', body: `${result.reward} · restam ${result.points} pontos.`, type: 'gift', link: '/ofertas',
+  });
+  res.json({ points: result.points });
 });
 
 /** History of rewards redeemed by a client (staff) or by me (client). */
