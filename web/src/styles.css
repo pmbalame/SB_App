@@ -236,3 +236,10 @@ code { background: var(--card-2); padding: 0 .35em; border-radius: 6px; }
 /* Product credit */
 .powered { color: var(--muted); text-align: center; letter-spacing: .02em; opacity: .85; }
 .powered b { color: var(--text); font-weight: 600; }
+
+/* Customer logo box and placeholder */
+.logo-box { width: 96px; height: 96px; border-radius: 22px; object-fit: cover; border: 1px solid var(--line); flex: none; }
+.logo-box.placeholder { display: flex; align-items: center; justify-content: center; text-align: center; border: 2px dashed var(--line);
+  color: var(--muted); font-size: .72rem; line-height: 1.25; background: var(--bg-2); }
+.logo-box.placeholder.click { cursor: pointer; }
+.logo-box.placeholder.click:hover { border-color: var(--gold); color: var(--text); }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api';
-import { applyBranding, hasFeature, logoOf, SYSTEM_LOGO, useTenant } from '../../tenant';
+import { applyBranding, hasFeature, logoOf, useTenant } from '../../tenant';
 import { ErrorBox, Field, resizeImage, UpgradeNotice } from '../../components/ui';
 
 /** Ready-made color themes (primary, accent, background). The first one is the system theme. */
@@ -55,13 +55,20 @@ export default function Branding() {
       <div className="card stack">
         <h2>Logótipo</h2>
         <div className="row">
-          <img src={f.logo || SYSTEM_LOGO} alt="" style={{ width: 96, height: 96, borderRadius: 22, objectFit: 'cover', border: '1px solid var(--line)' }} />
-          {canLogo ? (
-            <div className="stack">
-              <label className="btn">Escolher imagem…<input type="file" accept="image/*" onChange={pick} hidden /></label>
-              {f.logo && <button className="btn ghost sm" onClick={() => upd({ logo: '' })}>Usar o logótipo do sistema</button>}
-            </div>
-          ) : <span className="muted small">Logótipo do sistema</span>}
+          {f.logo ? (
+            <img src={f.logo} alt="" className="logo-box" />
+          ) : (
+            <label className={`logo-box placeholder ${canLogo ? 'click' : ''}`} title="O seu logótipo aqui">
+              <span>O seu<br />logótipo<br />aqui</span>
+              {canLogo && <input type="file" accept="image/*" onChange={pick} hidden />}
+            </label>
+          )}
+          <div className="stack" style={{ flex: 1, minWidth: 220 }}>
+            {canLogo && <label className="btn" style={{ alignSelf: 'flex-start' }}>{f.logo ? 'Trocar imagem…' : 'Carregar logótipo…'}<input type="file" accept="image/*" onChange={pick} hidden /></label>}
+            {canLogo && f.logo && <button className="btn ghost sm" onClick={() => upd({ logo: '' })}>Remover logótipo</button>}
+            <div className="muted small">Quadrado, PNG ou SVG, de preferência com fundo transparente (mín. 256×256).<br />
+              Sem logótipo, a app mostra as iniciais do salão: <img src={logoOf({ ...tenant, branding: { ...f, logo: '' } })} alt="" width="28" style={{ verticalAlign: 'middle', borderRadius: 8 }} /></div>
+          </div>
         </div>
         {!canLogo && <UpgradeNotice feature="Logótipo próprio" />}
         <Field label="Frase por baixo do nome"><input value={f.tagline} onChange={(e) => upd({ tagline: e.target.value })} placeholder="SALÃO DE BELEZA" maxLength={40} /></Field>
@@ -90,7 +97,7 @@ export default function Branding() {
             </select>
           </Field>
         </fieldset>
-        <div className="card gold row"><img src={f.logo || logoOf(tenant)} alt="" width="36" style={{ borderRadius: 10 }} /><b className="gold-text">{tenant.name}</b> <button className="btn primary sm">Botão</button> <span className="chip active">Selecionado</span></div>
+        <div className="card gold row"><img src={logoOf({ ...tenant, branding: f })} alt="" width="36" style={{ borderRadius: 10 }} /><b className="gold-text">{tenant.name}</b> <button className="btn primary sm">Botão</button> <span className="chip active">Selecionado</span></div>
       </div>
       <ErrorBox error={error} />
       {msg && <div className="small" style={{ color: 'var(--ok)' }}>{msg}</div>}

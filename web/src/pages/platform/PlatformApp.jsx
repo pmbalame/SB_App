@@ -5,7 +5,7 @@ import { onIdTokenChanged, signInWithCustomToken, signOut } from 'firebase/auth'
 import { api } from '../../api';
 import { firebase } from '../../firebase';
 import { fmtDate } from '../../format';
-import { applyBranding, SYSTEM_LOGO } from '../../tenant';
+import { applyBranding, placeholderLogo } from '../../tenant';
 import { fee, planPrice } from '../admin/Billing';
 import { ErrorBox, Field, Modal, PoweredBy, resizeImage, Toasts, useLoad } from '../../components/ui';
 
@@ -110,7 +110,7 @@ function Tenants() {
           <tbody>
             {(data || []).map((t) => (
               <tr key={t.id}>
-                <td className="row" style={{ flexWrap: 'nowrap' }}>{t.logo && <img src={t.logo} alt="" width="28" height="28" style={{ borderRadius: '50%' }} />}<b>{t.name}</b></td>
+                <td className="row" style={{ flexWrap: 'nowrap' }}><img src={t.logo || placeholderLogo(t.name)} alt="" width="28" height="28" style={{ borderRadius: 8, objectFit: 'cover' }} /><b>{t.name}</b></td>
                 <td><a href={`/s/${t.id}`} target="_blank" rel="noreferrer">{t.id}</a></td>
                 <td>
                   <select value={t.plan === 'pro' ? 'professional' : t.plan} onChange={(e) => setPlan(t, e.target.value)} style={{ width: 'auto' }}>
@@ -386,12 +386,13 @@ function SystemTheme() {
   const save = async () => { try { await saveConfig({ branding: v }); setMsg('Tema do sistema guardado. Aplica-se a todos os salões sem tema próprio.'); } catch (e) { setMsg(e.message); } };
   return (
     <div className="card stack" style={{ maxWidth: 640 }}>
-      <p className="small muted">Salões no plano Básico (e todos até personalizarem) usam este logótipo e estas cores.</p>
+      <p className="small muted">Cores e tipo de letra que todos os salões usam até personalizarem (o plano Básico usa sempre estas cores).</p>
       <div className="row">
-        <img src={v.logo || SYSTEM_LOGO} alt="" width="96" height="96" style={{ borderRadius: 22, objectFit: 'cover' }} />
+        {v.logo ? <img src={v.logo} alt="" className="logo-box" /> : <img src={placeholderLogo('Salão Exemplo', v)} alt="" className="logo-box" />}
         <div className="stack">
-          <label className="btn">Escolher logótipo…<input type="file" accept="image/*" hidden onChange={pick} /></label>
-          {v.logo && <button className="btn ghost sm" onClick={() => upd({ logo: '' })}>Usar o logótipo incluído</button>}
+          <label className="btn">Logótipo por omissão…<input type="file" accept="image/*" hidden onChange={pick} /></label>
+          {v.logo && <button className="btn ghost sm" onClick={() => upd({ logo: '' })}>Sem logótipo por omissão</button>}
+          <span className="small muted">Sem logótipo por omissão, cada salão sem logótipo mostra as suas iniciais (exemplo ao lado).</span>
         </div>
       </div>
       <Field label="Frase por omissão"><input value={v.tagline} onChange={(e) => upd({ tagline: e.target.value })} /></Field>

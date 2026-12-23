@@ -45,6 +45,12 @@ for everyone. The platform admin can change the default logo, colors and font in
 A salon's own branding is stored as overrides on top of it; **Tema do sistema** in the salon's *Logótipo e cores*
 page removes them.
 
+**Customer logo placeholder:** until a salon uploads its logo, the app shows a badge with the salon's initials in its
+theme colors (`placeholderLogo()` in `web/src/tenant.jsx`), and the *Logótipo e cores* page shows an empty
+"O seu logótipo aqui" upload box. The lotus is the Stay+ product mark (app icon, salon picker), not a salon logo.
+To use an official Stay+ logo, replace `web/public/logo.svg` and the PNG icons in `web/public` and
+`web/android/app/src/main/res/mipmap-*` / `drawable*/splash.png`.
+
 ## Features per salon (admin)
 
 - **Branding**: logo upload (resized in the browser, stored on the salon), primary/accent/background colors with ready-made presets, heading font, tagline. Applied live to every device.

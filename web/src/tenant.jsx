@@ -36,12 +36,35 @@ export function applyBranding(t) {
   root.setProperty('--serif', b.font === 'classic' ? "'Cinzel', Georgia, serif" : "'Montserrat', system-ui, sans-serif");
   document.title = t?.name || 'Stay+ Salon';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', b.background_color);
-  document.querySelector('link[rel=icon]')?.setAttribute('href', b.logo || SYSTEM_LOGO);
+  document.querySelector('link[rel=icon]')?.setAttribute('href', t ? logoOf({ ...t, branding: b }) : SYSTEM_LOGO);
   setCurrency(t?.settings?.currency);
 }
 
-/** Logo URL of a salon (falls back to the system logo). */
-export const logoOf = (t) => t?.branding?.logo || SYSTEM_LOGO;
+/** Up to two initials of a salon name ("Salão Bela Vista" -> "BV", "Glamour" -> "GL"); skips filler words. */
+export function initials(name = '') {
+  const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
+  const main = words.filter((w) => !/^(sal[aã]o|de|da|do|das|dos|e|the|beauty|est[eé]tica|spa)$/i.test(w));
+  const use = main.length ? main : words;
+  const txt = use.length > 1 ? use[0][0] + use[1][0] : (use[0] || 'S').slice(0, 2);
+  return txt.toUpperCase();
+}
+
+/**
+ * Placeholder for the customer (salon) logo until the salon uploads its own:
+ * a rounded badge with the salon's initials in its theme colors (SVG data URL).
+ */
+export function placeholderLogo(name, branding = {}) {
+  const b = { ...SYSTEM_BRANDING, ...branding };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${b.primary_color}"/><stop offset="1" stop-color="${b.accent_color}"/></linearGradient></defs>
+<rect width="256" height="256" rx="64" fill="url(#g)"/>
+<text x="128" y="128" dy=".35em" text-anchor="middle" font-family="Montserrat, Segoe UI, Roboto, Arial, sans-serif" font-size="104" font-weight="700" fill="#fff">${initials(name)}</text>
+</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/** Logo of a salon: its own (or the platform default), else the initials placeholder. */
+export const logoOf = (t) => t?.branding?.logo || (t ? placeholderLogo(t.name, t.branding) : SYSTEM_LOGO);
 
 /** True when the salon's plan includes a feature (logo, theme, promotions, gifts, assessment, reports, custom_domain...). */
 export const hasFeature = (t, f) => !!t?.plan?.features?.includes(f);
