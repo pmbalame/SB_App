@@ -43,10 +43,10 @@ async function login(tenant, phone, password) {
   return idToken(r.body.token);
 }
 
-/** Next open day (not Sunday) at least `n` days ahead. */
+/** The n-th open day from today (Sundays skipped), so different n always give different days. */
 function openDay(n) {
-  let d = addDays(today('Africa/Maputo'), n);
-  while (weekday(d) === 0) d = addDays(d, 1);
+  let d = today('Africa/Maputo');
+  for (let k = 0; k < n;) { d = addDays(d, 1); if (weekday(d) !== 0) k += 1; }
   return d;
 }
 
