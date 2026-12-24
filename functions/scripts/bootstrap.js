@@ -26,7 +26,7 @@ async function main() {
   }
   const cfgRef = db.collection('platform').doc('config');
   if (!(await cfgRef.get()).exists) {
-    await cfgRef.set({ ...DEFAULT_PLATFORM, app_name: env('APP_NAME', 'Stay+ Salon'), company_name: env('COMPANY_NAME', 'Stay+'), base_domain: env('BASE_DOMAIN', ''), app_url: env('APP_URL', '') });
+    await cfgRef.set({ ...DEFAULT_PLATFORM, app_name: env('APP_NAME', 'Stay+ Salon'), company_name: env('COMPANY_NAME', 'PM - Digital Solutions'), base_domain: env('BASE_DOMAIN', ''), app_url: env('APP_URL', '') });
     console.log('Platform config created.');
   }
   // First salon: the demo salon (--demo, on the professional plan) or one named by TENANT_SLUG / TENANT_NAME.

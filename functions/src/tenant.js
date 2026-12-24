@@ -126,7 +126,7 @@ function mergePlan(key, stored, known = LEGACY_FEATURES) {
 /** Default platform-wide configuration (edited by the super admin). */
 const DEFAULT_PLATFORM = {
   app_name: 'Stay+ Salon',
-  company_name: 'Stay+', // company behind the product, shown as "Powered by Stay+"
+  company_name: 'PM - Digital Solutions', // company behind the product, shown as "Powered by PM - Digital Solutions"
   company_url: '',
   base_domain: '', // e.g. "stayplus.co.mz" -> salons reachable at <slug>.stayplus.co.mz
   app_url: '', // public URL of the hosting site, e.g. https://stayplus-salon.web.app
@@ -154,6 +154,8 @@ async function getPlatform({ fresh = false } = {}) {
   const data = snap.exists ? snap.data() : {};
   const platform = {
     ...DEFAULT_PLATFORM, ...data,
+    // Configs created before the credit changed still hold the old default "Stay+".
+    company_name: !data.company_name || data.company_name === 'Stay+' ? DEFAULT_PLATFORM.company_name : data.company_name,
     branding: { ...DEFAULT_BRANDING, ...(data.branding || {}) },
     plans: Object.fromEntries(PLAN_KEYS.map((k) => [k, mergePlan(k, data.plans?.[k], data.known_features)])),
     known_features: Object.keys(FEATURES),

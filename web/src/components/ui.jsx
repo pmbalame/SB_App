@@ -122,9 +122,9 @@ export function UpgradeNotice({ feature, children }) {
   );
 }
 
-/** "Powered by Stay+" credit (company name/link come from the platform config). */
+/** "Powered by PM - Digital Solutions" credit (company name/link come from the platform config). */
 export function PoweredBy({ by }) {
-  const name = by?.name || 'Stay+';
+  const name = by?.name || 'PM - Digital Solutions';
   return (
     <div className="powered small">
       Powered by {by?.url ? <a href={by.url} target="_blank" rel="noreferrer"><b>{name}</b></a> : <b>{name}</b>}

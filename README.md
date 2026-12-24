@@ -1,4 +1,4 @@
-# Stay+ Salon — salon booking SaaS by Stay+ (Firebase)
+# Stay+ Salon — salon booking SaaS (Firebase), powered by PM - Digital Solutions
 
 Multi-salon booking and management platform sold to beauty salons on three plans. Every salon starts with the
 **system logo and theme** and, depending on its plan, customizes its logo, colors, prices, promotions, gift cards,
@@ -284,7 +284,7 @@ The function runs in `europe-west1`. To change it, edit `functions/index.js` **a
 
 ## Android test version (APK)
 
-The app is called **Stay+ Salon**, a Stay+ product (package `com.stayplus.salon`). On first open the user types the salon code (e.g. `demo`);
+The app is called **Stay+ Salon** (package `com.stayplus.salon`); the screens show "Powered by PM - Digital Solutions" (company name and link editable in **/plataforma → Configuração**). On first open the user types the salon code (e.g. `demo`);
 the app then shows that salon's logo and colors. After every successful staging deploy, **Actions → Android APK** builds a debug APK connected to the staging project and
 publishes it on the release page **"Teste Android (staging)"** (`https://github.com/<owner>/<repo>/releases/tag/apk-staging`).
 Send that link to testers: on an Android phone they open it, tap the `.apk` and allow "install unknown apps".
