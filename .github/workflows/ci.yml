@@ -16,6 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: 25 }
       - name: API tests (Firestore + Auth emulators)
         working-directory: functions
+        env: { NODE_ENV: test } # allows local http targets for the DHIS2/webhook tests
         run: |
           npm ci
           npx --yes firebase-tools emulators:exec --only firestore,auth --project demo-stayplus "node --test test/*.test.js"
