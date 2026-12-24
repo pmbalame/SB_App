@@ -9,7 +9,7 @@
   },
   "scripts": {
     "serve": "firebase emulators:start --only functions,firestore,auth,hosting",
-    "test": "firebase emulators:exec --only firestore,auth --project demo-stayplus \"node --test test/*.test.js\"",
+    "test": "NODE_ENV=test firebase emulators:exec --only firestore,auth --project demo-stayplus \"node --test test/*.test.js\"",
     "bootstrap": "node scripts/bootstrap.js",
     "deploy": "firebase deploy --only functions"
   },

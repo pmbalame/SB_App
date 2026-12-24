@@ -27,17 +27,58 @@ immediately; app bookings are "pending" unless the salon turns on *auto-confirm*
 
 | Plan | Default price | Includes |
 |---|---|---|
-| **Básico** | symbolic **USD 25 / year** | app + walk-in bookings, agenda, clients, points, own logo, totals report; up to 2 professionals and 2 staff logins |
-| **Profissional** | **USD 1 200 / year** | + own colors and font, promotions, gift cards and rewards, custom assessment, full reports; up to 10 / 10 |
-| **Premium** | **USD 15 000 implementation** | everything: own domain, salon-branded Android app, unlimited, priority support |
-| *Experiência* (trial) | free, `trial_days` (30) | Profissional features, then falls back to Básico |
+| **Grátis** | free, **with ads** | app + walk-in bookings, agenda, clients; 1 professional, 1 staff login |
+| **Básico** | symbolic **USD 0.99 / week · 2.99 / month · 25 / year** | no ads, own logo, points, totals report; up to 2 / 2 |
+| **Profissional** | **USD 29 / week · 109 / month · 1 200 / year** | + own colors and font, promotions, gift cards and rewards, custom assessment, full reports, **API and integrations**; up to 10 / 10 |
+| **Pré-pago** | pay per booking: **100 for USD 10 · 500 for 40 · 2 000 for 120** | Profissional features; each new booking uses 1 credit |
+| **Premium** | **USD 15 000 implementation** | everything: own domain, salon-branded Android/iOS app, unlimited, priority support |
+| *Experiência* (trial) | free, `trial_days` (30) | Profissional features, then falls back to Grátis |
 
-All prices, features and limits are editable in **/plataforma → Planos** (stored in `platform/config.plans`).
-Billing flow: the salon admin opens **Plano e faturação** and asks for a plan → the platform admin issues an invoice in
-**/plataforma → Faturação** (implementation or yearly; amount defaults to the plan price, editable for discounts) →
-when the payment is recorded the salon moves to that plan; a yearly invoice extends `paid_until` by one year.
-Billing status per salon: *trial*, *active*, *unpaid*, *overdue*. Features are enforced by the API
-(`requireFeature` → HTTP 402) and shown with a 🔒 in the app.
+All prices, periods, credit packs, features and limits are editable in **/plataforma → Planos**
+(`platform/config.plans`; a price of 0 hides that period).
+
+**Subscriptions (weekly / monthly / yearly).** In **Plano e faturação** the salon picks a plan and a period
+(the switch shows the saving, e.g. "Poupe 51%") → an invoice is issued at once → the platform admin records
+the payment in **/plataforma → Faturação** (M-Pesa, e-Mola, transfer…) → the plan is active and `paid_until`
+moves 7 days, 1 month or 1 year. Renewal alerts: weekly 2 days before, monthly 7 and 2, yearly 30 and 7.
+
+**Prepaid ("pagamento a cada esgotamento").** The salon buys a credit pack; each booking (app or counter) uses
+1 credit. At `credit_low` (20) the admins are alerted; with **automatic top-up** on, the invoice for the chosen
+pack is issued by itself (never two open at once). At 0 the salon can still book `credit_grace` (10) more, then
+bookings stop with HTTP 402 until the payment is recorded and the credits are added. The platform can also
+add or remove credits by hand (± in **Salões**).
+
+**Ads.** Plans without the feature "Sem anúncios" (the Grátis plan) show campaigns created in
+**/plataforma → Anúncios**: title, text, image, link, period, where it appears (client home, staff dashboard,
+login screen), optionally only some plans or salons. Views and clicks are counted per day and per salon
+(`ads/{id}`) so advertisers can be billed.
+
+Billing status per salon: *trial*, *active*, *unpaid*, *overdue*, *exhausted* (prepaid, no credits). Features are
+enforced by the API (`requireFeature` → HTTP 402) and shown with a 🔒 in the app.
+
+## Integrations (API, Power BI, DHIS2, Primavera, webhooks)
+
+Plan feature **api** (Profissional, Pré-pago, Premium). The salon admin manages everything in **Gestão → Integrações**.
+
+- **API keys:** `sp_live_…`, read-only, one per system; only a SHA-256 hash is stored (`api_keys/{hash}`), so a
+  key is shown once. Send it as `X-Api-Key` (or `Authorization: Bearer`, or `?key=` for tools without headers).
+- **Data API** `https://<host>/api/v1/…`: `appointments`, `sales`, `daily`, `clients`, `services`, `professionals`.
+  Add `?from=YYYY-MM-DD&to=YYYY-MM-DD` (max 366 days) and `?format=csv` (`;`-separated, UTF-8 with BOM). JSON is `{ count, data }`.
+- **Power BI / Excel:** the page generates the Power Query (M) code with the key; credentials "Anonymous";
+  scheduled refresh in the Power BI Service works.
+- **DHIS2** (e.g. SISMA): map indicators (bookings, done, cancelled, no-shows, walk-ins, app bookings, unique clients,
+  new clients, revenue, average rating) to data element UIDs (`dataElement[.categoryOptionCombo]`), set the orgUnit
+  (and dataSet). Preview, send a month now, or turn on automatic sending of the previous month (the `jobs` function,
+  from the 1st of each month; failures alert the admins). Sent to `/api/dataValueSets` with basic auth; the password is
+  kept in `tenants/{tid}/secrets/dhis2` and never returned. DHIS2 tools can also pull `GET /v1/dhis2/datavalues?period=AAAAMM`.
+- **Primavera:** completed services as sales document lines (TipoDoc, Série, Entidade, Artigo, Quantidade, Preço,
+  Desconto, IVA, Total, Modo de pagamento…) for the document import, as a CSV download or `GET /v1/primavera/sales`.
+  Document type, series, VAT rate (16 %), prices with/without VAT, client code and the article code of each service are set
+  on the page. For automatic posting into Primavera, an integrator reads that endpoint or receives the webhooks.
+- **Webhooks:** `appointment.created|updated|completed|cancelled`, `client.created`, POSTed as JSON with
+  `X-StayPlus-Signature: sha256=<HMAC-SHA256 of the body with the webhook secret>`; last deliveries are listed.
+- **Platform (Stay+) Power BI:** keys created in **/plataforma → API** read every salon:
+  `/v1/platform/salons`, `/v1/platform/invoices`, `/v1/platform/usage`.
 
 ## System theme
 
@@ -95,7 +136,10 @@ functions/            API (Cloud Function "api")
   src/provision.js    create salons/users (logins are unique per salon)
   src/pricing.js      promotions and price quotes
   src/realtime.js     "pulse" documents for live refresh
-  src/routes/*.js     public, auth, catalog, appointments, marketing, management, platform
+  src/billing.js      invoices, payments, subscription periods, prepaid credits and auto top-up
+  src/integrations.js API keys, data sets/CSV, DHIS2, Primavera, webhooks
+  src/notify.js, alerts.js, jobs.js  notifications, alert texts, scheduled reminders/billing/DHIS2
+  src/routes/*.js     public, auth, catalog, appointments, marketing, notifications, ads, integrations, api_v1, management, platform
   scripts/bootstrap.js  first super admin + platform config + first salon (idempotent)
   scripts/demo.js       demo data (staging / emulator only)
   test/api.test.js      end-to-end API tests on the emulators
@@ -113,10 +157,14 @@ firestore.rules       clients can only read their "pulse" docs; everything else 
 
 ```
 platform/config                       app name, base domain, public URL, self-signup, defaults, system branding, plans
-invoices/{id}                         number, tenant, plan, kind (setup|annual), amount, status (open|paid|cancelled)
+invoices/{id}                         number, tenant, plan, kind (setup|weekly|monthly|annual|credits), credits, amount, status (open|paid|cancelled), auto
+ads/{id}                              campaign, placements, period, views/clicks (+ by_day, by_tenant)
+api_keys/{sha256}                     tenant_id | platform scope, name, prefix, last_used_at, revoked
 platform_admins/{id}                  super admins (email + bcrypt hash)
 domains/{host}                        custom domain -> tenant_id
-tenants/{tid}                         settings, branding overrides, assessment, plan, trial_ends, paid_until, setup_paid, upgrade_request, status, custom_domain
+tenants/{tid}                         settings, branding overrides, assessment, plan, billing_period, trial_ends, paid_until, setup_paid, credits {balance, auto_topup}, integrations, upgrade_request, status, custom_domain
+tenants/{tid}/secrets/{dhis2|webhooks}  integration secrets (never sent to the apps)
+tenants/{tid}/webhook_log/{id}        webhook deliveries
 tenants/{tid}/users/{id}              admin | manager | counter | client (+ points, visits, total_spent)
 tenants/{tid}/logins/{phone}          unique login -> user id
 tenants/{tid}/services|professionals|promotions|rewards|reward_redemptions

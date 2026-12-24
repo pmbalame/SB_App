@@ -192,8 +192,8 @@ tr.click:hover td { background: var(--card-2); }
 .auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--gold), var(--bg) 82%), var(--bg) 60%); }
 .auth-box { width: 100%; max-width: 400px; }
 .auth-box .logo { width: 150px; height: 150px; display: block; margin: 0 auto 1rem; border-radius: 50%; }
-.tabs { display: flex; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 1rem; }
-.tabs button { flex: 1; background: none; border: 0; color: var(--muted); padding: .55rem; border-radius: 9px; font: inherit; font-weight: 600; cursor: pointer; }
+.tabs { display: flex; overflow-x: auto; scrollbar-width: none; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 1rem; }
+.tabs button { flex: 1 0 auto; white-space: nowrap; background: none; border: 0; color: var(--muted); padding: .55rem; border-radius: 9px; font: inherit; font-weight: 600; cursor: pointer; }
 .tabs button.active { background: var(--card-2); color: var(--gold-2); }
 
 .steps { display: flex; gap: .4rem; margin-bottom: 1rem; }
@@ -221,7 +221,7 @@ code { background: var(--card-2); padding: 0 .35em; border-radius: 6px; }
 /* Plans & billing */
 .upgrade { border-color: var(--gold); background: color-mix(in srgb, var(--gold), transparent 88%); }
 .nav .lock { margin-left: auto; font-size: .75rem; opacity: .7; }
-.plans { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.plans { display: grid; gap: 1.2rem 1rem; padding-top: .4rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .plan-card { display: flex; flex-direction: column; gap: .6rem; }
 .plan-card.current { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
 .plan-card .price { font-size: 1.6rem; font-weight: 600; }
@@ -231,7 +231,7 @@ code { background: var(--card-2); padding: 0 .35em; border-radius: 6px; }
 .swatch { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--line); cursor: pointer; padding: 0; }
 .swatch.on { border-color: var(--text); }
 .badge.trial, .badge.active { background: color-mix(in srgb, var(--ok), transparent 80%); color: var(--ok); }
-.badge.unpaid, .badge.overdue { background: color-mix(in srgb, var(--danger), transparent 80%); color: var(--danger); }
+.badge.unpaid, .badge.overdue, .badge.exhausted { background: color-mix(in srgb, var(--danger), transparent 80%); color: var(--danger); }
 
 /* Product credit */
 .powered { color: var(--muted); text-align: center; letter-spacing: .02em; opacity: .85; }
@@ -264,3 +264,29 @@ code { background: var(--card-2); padding: 0 .35em; border-radius: 6px; }
 @media (max-width: 900px) {
   .topbar .bell-panel { position: fixed; top: calc(env(safe-area-inset-top) + 60px); left: 8px; right: 8px; width: auto; }
 }
+
+/* Plans: payment period switch, savings ribbon, prepaid credit packs */
+.segmented { display: inline-flex; background: var(--surface-2, rgba(255,255,255,.05)); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; }
+.segmented button { border: 0; background: none; color: var(--text); padding: .45rem .9rem; border-radius: 999px; font: inherit; font-size: .88rem; cursor: pointer; display: inline-flex; gap: .35rem; align-items: center; }
+.segmented button.on { background: var(--gold); color: var(--on-gold); font-weight: 600; }
+.segmented .save { font-size: .7rem; font-weight: 700; padding: .05rem .35rem; border-radius: 999px; background: color-mix(in srgb, var(--accent), transparent 75%); color: var(--text); }
+.segmented button.on .save { background: color-mix(in srgb, var(--on-gold), transparent 80%); color: var(--on-gold); }
+.plan-card { position: relative; }
+.ribbon { position: absolute; top: -.7rem; left: 50%; transform: translateX(-50%); background: var(--gold); color: var(--on-gold); font-size: .72rem; font-weight: 700; padding: .2rem .7rem; border-radius: 999px; white-space: nowrap; letter-spacing: .03em; }
+.credit-meter { display: flex; flex-direction: column; align-items: center; }
+.credit-meter b { font-size: 2rem; line-height: 1; }
+.danger-text { color: var(--danger); }
+.packs { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.pack { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .9rem .5rem; border-radius: 14px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; cursor: pointer; }
+.pack:hover { border-color: var(--gold); }
+.pack b { font-size: 1.5rem; }
+.card.notice { border-color: color-mix(in srgb, var(--gold), transparent 40%); }
+.row.wrap { flex-wrap: wrap; gap: .6rem; }
+
+/* Ads (free plan) */
+.ad-card { display: flex; gap: .8rem; align-items: center; position: relative; text-decoration: none; color: inherit; }
+.ad-card img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; }
+.ad-card .ad-tag { position: absolute; top: .5rem; right: .7rem; font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.ad-card .btn { margin-top: .3rem; padding: .3rem .7rem; font-size: .8rem; }
+.code-box { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; white-space: pre-wrap; word-break: break-all; background: rgba(0,0,0,.3); border: 1px solid var(--line); border-radius: 10px; padding: .7rem; margin: 0; }
+.key-reveal { border: 1px dashed var(--gold); border-radius: 10px; padding: .7rem; }

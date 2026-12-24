@@ -35,6 +35,7 @@ router.post('/register', async (req, res) => {
     user = { ...existing, ...upd };
   } else {
     user = await createUser(req.tid, { name, phone, email, password, birthdate, role: 'client' });
+    await require('../integrations').fireWebhooks(req.tid, 'client.created', { id: user.id, name: user.name, phone: user.phone || '' }).catch(() => {});
   }
   res.status(201).json({ token: await customToken(req.tid, user), user: publicUser(user) });
 });

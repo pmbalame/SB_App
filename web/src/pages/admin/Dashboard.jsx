@@ -6,6 +6,7 @@ import { chime, notify } from '../../notify';
 import { useRealtime } from '../../realtime';
 import { ErrorBox, LiveIndicator, StatusBadge, useLoad } from '../../components/ui';
 import { AppointmentModal } from './AppointmentModal';
+import Ads from '../../components/Ads';
 
 /** Live dashboard: today's revenue and queue, pending requests (confirm with one tap), birthdays. */
 export default function Dashboard() {
@@ -46,6 +47,7 @@ export default function Dashboard() {
         </div>
       </div>
       <ErrorBox error={stats.error || today.error} />
+      <Ads placement="staff_dashboard" />
 
       {s && (
         <div className="grid kpis">

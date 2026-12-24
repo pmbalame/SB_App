@@ -48,36 +48,80 @@ const DEFAULT_ASSESSMENT = {
 
 /** Features that plans can include (label shown in the apps). */
 const FEATURES = {
+  no_ads: 'Sem anúncios',
   logo: 'Logótipo próprio',
   theme: 'Cores e tipo de letra personalizados',
   promotions: 'Promoções e códigos promocionais',
   gifts: 'Vales-oferta e recompensas por pontos',
   assessment: 'Questionário de avaliação personalizado',
   reports: 'Relatórios completos',
+  api: 'API e integrações (Power BI, DHIS2, Primavera, webhooks)',
   custom_domain: 'Domínio próprio',
-  own_app: 'App Android com o nome e ícone do salão',
+  own_app: 'App Android/iOS com o nome e ícone do salão',
   priority_support: 'Implementação e suporte prioritário',
 };
 
+/** Subscription periods a salon can pay for (paid_until is extended by this much on each payment). */
+const PERIODS = {
+  weekly: { label: 'Semanal', unit: 'semana', days: 7 },
+  monthly: { label: 'Mensal', unit: 'mês', months: 1 },
+  annual: { label: 'Anual', unit: 'ano', months: 12 },
+};
+const PERIOD_KEYS = Object.keys(PERIODS);
+
 /**
- * Default commercial plans (prices in billing_currency, editable by the super admin).
- * setup_fee = one-time implementation fee; annual_fee = yearly subscription. limits: 0 = unlimited.
+ * Default commercial plans (prices in billing_currency, editable by the super admin). billing:
+ *   free         - no payment, the salon and its clients see ads (no "no_ads" feature)
+ *   subscription - pays per week / month / year (prices; 0 = period not offered)
+ *   prepaid      - buys booking credits (credit_packs); each new booking uses 1 credit
+ *   setup        - one-time implementation fee (setup_fee), no recurring payment
+ * limits: 0 = unlimited.
  */
+const PRO_FEATURES = ['no_ads', 'logo', 'theme', 'promotions', 'gifts', 'assessment', 'reports', 'api'];
 const DEFAULT_PLANS = {
+  free: {
+    name: 'Grátis', description: 'Grátis com anúncios: marcações na app e no balcão, agenda e clientes.', billing: 'free',
+    setup_fee: 0, prices: { weekly: 0, monthly: 0, annual: 0 }, credit_packs: [], features: [], limits: { professionals: 1, staff: 1 },
+  },
   basic: {
-    name: 'Básico', description: 'Marcações na app e no balcão, agenda, clientes e pontos. Valor simbólico.',
-    setup_fee: 0, annual_fee: 25, features: ['logo'], limits: { professionals: 2, staff: 2 },
+    name: 'Básico', description: 'Sem anúncios, logótipo próprio, agenda, clientes e pontos. Valor simbólico.', billing: 'subscription',
+    setup_fee: 0, prices: { weekly: 0.99, monthly: 2.99, annual: 25 }, credit_packs: [], features: ['no_ads', 'logo'], limits: { professionals: 2, staff: 2 },
   },
   professional: {
-    name: 'Profissional', description: 'Personalização da marca, promoções, vales-oferta, avaliação e relatórios.',
-    setup_fee: 0, annual_fee: 1200, features: ['logo', 'theme', 'promotions', 'gifts', 'assessment', 'reports'], limits: { professionals: 10, staff: 10 },
+    name: 'Profissional', description: 'Personalização da marca, promoções, vales-oferta, avaliação, relatórios e integrações.', billing: 'subscription',
+    setup_fee: 0, prices: { weekly: 29, monthly: 109, annual: 1200 }, credit_packs: [], features: PRO_FEATURES, limits: { professionals: 10, staff: 10 },
+  },
+  prepaid: {
+    name: 'Pré-pago', description: 'Paga só o que usa: compre marcações e carregue quando acabarem. Funcionalidades do Profissional.', billing: 'prepaid',
+    setup_fee: 0, prices: { weekly: 0, monthly: 0, annual: 0 },
+    credit_packs: [{ credits: 100, price: 10 }, { credits: 500, price: 40 }, { credits: 2000, price: 120 }],
+    features: PRO_FEATURES, limits: { professionals: 10, staff: 10 },
   },
   premium: {
-    name: 'Premium', description: 'Implementação completa: domínio e app próprios, sem limites, suporte prioritário.',
-    setup_fee: 15000, annual_fee: 0, features: Object.keys(FEATURES), limits: { professionals: 0, staff: 0 },
+    name: 'Premium', description: 'Implementação completa: domínio e app próprios, sem limites, suporte prioritário.', billing: 'setup',
+    setup_fee: 15000, prices: { weekly: 0, monthly: 0, annual: 0 }, credit_packs: [], features: Object.keys(FEATURES), limits: { professionals: 0, staff: 0 },
   },
 };
 const PLAN_KEYS = Object.keys(DEFAULT_PLANS);
+
+/** Features that existed before configs recorded `known_features` (first SaaS version). */
+const LEGACY_FEATURES = ['logo', 'theme', 'promotions', 'gifts', 'assessment', 'reports', 'custom_domain', 'own_app', 'priority_support'];
+
+/**
+ * Merges a stored plan with its defaults. Older configs only had annual_fee. Features added to the
+ * product after the config was saved (not in `known`) follow the default plan, so e.g. a saved
+ * Profissional plan gains "api" and "no_ads" without the super admin having to edit it.
+ */
+function mergePlan(key, stored, known = LEGACY_FEATURES) {
+  const d = DEFAULT_PLANS[key];
+  if (!stored) return { ...d };
+  const prices = { ...d.prices, ...(stored.prices || {}) };
+  if (!stored.prices && stored.annual_fee !== undefined) prices.annual = stored.annual_fee;
+  const { annual_fee, ...rest } = stored; // eslint-disable-line no-unused-vars
+  const added = d.features.filter((f) => !known.includes(f));
+  const features = [...new Set([...(stored.features || d.features).filter((f) => FEATURES[f]), ...added])];
+  return { ...d, ...rest, prices, features, credit_packs: stored.credit_packs || d.credit_packs, billing: d.billing };
+}
 
 /** Default platform-wide configuration (edited by the super admin). */
 const DEFAULT_PLATFORM = {
@@ -93,6 +137,8 @@ const DEFAULT_PLATFORM = {
   allow_self_signup: false, // lets new salons create a trial account from the login page
   trial_days: 30, // trial = "professional" features for this many days, then "basic"
   billing_currency: 'USD',
+  credit_low: 20, // prepaid: alert (and auto top-up) when credits fall to this many
+  credit_grace: 10, // prepaid: bookings still allowed this many credits below zero, so a salon is never stuck mid-day
   branding: { ...DEFAULT_BRANDING },
   plans: DEFAULT_PLANS,
 };
@@ -109,7 +155,8 @@ async function getPlatform({ fresh = false } = {}) {
   const platform = {
     ...DEFAULT_PLATFORM, ...data,
     branding: { ...DEFAULT_BRANDING, ...(data.branding || {}) },
-    plans: Object.fromEntries(PLAN_KEYS.map((k) => [k, { ...DEFAULT_PLANS[k], ...(data.plans?.[k] || {}) }])),
+    plans: Object.fromEntries(PLAN_KEYS.map((k) => [k, mergePlan(k, data.plans?.[k], data.known_features)])),
+    known_features: Object.keys(FEATURES),
   };
   platformCache = { at: Date.now(), platform };
   return platform;
@@ -123,8 +170,8 @@ function invalidatePlatform() {
 
 /**
  * Works out the plan a salon is actually on today:
- * "trial" gives professional features until trial_ends, then falls back to basic.
- * billing_status: trial | active | unpaid (paid plan never paid) | overdue (paid_until passed).
+ * "trial" gives professional features until trial_ends, then falls back to the free plan.
+ * billing_status: trial | active | unpaid (never paid) | overdue (paid_until passed) | exhausted (prepaid, no credits).
  */
 function effectivePlan(data, platform) {
   let key = data.plan === 'pro' ? 'professional' : data.plan;
@@ -135,18 +182,24 @@ function effectivePlan(data, platform) {
     const active = key === 'trial' && (!data.trial_ends || data.trial_ends >= d);
     status = active ? 'trial' : 'overdue';
     name = active ? 'Experiência gratuita' : undefined;
-    key = active ? 'professional' : 'basic';
-  } else {
-    const p = platform.plans[key];
-    if (p.annual_fee > 0) {
-      if (!data.paid_until) status = 'unpaid';
-      else if (data.paid_until < d) status = 'overdue';
-    } else if (p.setup_fee > 0 && !data.setup_paid) status = 'unpaid';
+    key = active ? 'professional' : 'free';
   }
   const p = platform.plans[key];
+  const period = PERIOD_KEYS.includes(data.billing_period) && p.prices[data.billing_period] > 0 ? data.billing_period
+    : PERIOD_KEYS.slice().reverse().find((k) => p.prices[k] > 0) || 'annual';
+  const balance = Number(data.credits?.balance) || 0;
+  if (status === 'active') {
+    if (p.billing === 'subscription') {
+      if (!data.paid_until) status = 'unpaid';
+      else if (data.paid_until < d) status = 'overdue';
+    } else if (p.billing === 'prepaid') {
+      if (balance <= 0) status = 'exhausted';
+    } else if (p.billing === 'setup' && p.setup_fee > 0 && !data.setup_paid) status = 'unpaid';
+  }
   return {
-    key: data.plan || 'trial', base: key, name: name || p.name, features: p.features, limits: p.limits,
-    billing_status: status, trial_ends: data.trial_ends || '', paid_until: data.paid_until || '',
+    key: data.plan || 'trial', base: key, name: name || p.name, billing: p.billing, features: p.features, limits: p.limits,
+    billing_status: status, billing_period: period, trial_ends: data.trial_ends || '', paid_until: data.paid_until || '',
+    credits: p.billing === 'prepaid' ? { balance, low: balance <= (platform.credit_low || 0), auto_topup: data.credits?.auto_topup || null } : null,
   };
 }
 
@@ -221,13 +274,13 @@ async function requireTenant(req, res, next) {
 const publicTenant = (t) => ({
   id: t.id, slug: t.id, name: t.settings.salon_name || t.name, status: t.status,
   settings: t.settings, branding: t.branding, assessment: t.assessment,
-  plan: { key: t.plan.base, name: t.plan.name, features: t.plan.features, limits: t.plan.limits },
+  plan: { key: t.plan.base, name: t.plan.name, billing: t.plan.billing, features: t.plan.features, limits: t.plan.limits },
   custom_domain: t.domain_verified ? t.custom_domain : '',
   powered_by: t.powered_by,
 });
 
 module.exports = {
-  DEFAULT_SETTINGS, DEFAULT_BRANDING, DEFAULT_ASSESSMENT, DEFAULT_PLATFORM, DEFAULT_PLANS, PLAN_KEYS, FEATURES, THEME_KEYS,
+  DEFAULT_SETTINGS, DEFAULT_BRANDING, DEFAULT_ASSESSMENT, DEFAULT_PLATFORM, DEFAULT_PLANS, PLAN_KEYS, FEATURES, THEME_KEYS, PERIODS, PERIOD_KEYS,
   getTenant, invalidateTenant, getPlatform, invalidatePlatform, requireTenant, publicTenant, normalize,
-  effectivePlan, hasFeature, requireFeature, checkLimit,
+  effectivePlan, hasFeature, requireFeature, checkLimit, mergePlan,
 };

@@ -4,8 +4,9 @@ const router = require('express').Router();
 const { db, col, rows, withId } = require('../firebase');
 const { requireAuth, requireRole, isStaff, decode } = require('../auth');
 const {
-  invalidateTenant, publicTenant, DEFAULT_SETTINGS, THEME_KEYS, hasFeature, requireFeature, checkLimit, getPlatform, PLAN_KEYS, FEATURES,
+  invalidateTenant, publicTenant, DEFAULT_SETTINGS, THEME_KEYS, hasFeature, requireFeature, checkLimit, getPlatform, PLAN_KEYS, FEATURES, PERIODS,
 } = require('../tenant');
+const { createInvoice } = require('../billing');
 const { activePromotions, quote } = require('../pricing');
 const { emitStaff, emitPublic } = require('../realtime');
 const { HttpError, check, today } = require('../util');
@@ -185,27 +186,60 @@ router.get('/domain', requireAuth, requireRole('admin'), async (req, res) => {
 
 // ---------- Plan & billing (salon admin) ----------
 
-/** The salon's plan, billing status, the plan catalog and its invoices. */
+/** The salon's plan, billing status (period, credits), the plan catalog, periods and its invoices. */
 router.get('/billing', requireAuth, requireRole('admin'), async (req, res) => {
   const platform = await getPlatform();
   const invoices = rows(await db.collection('invoices').where('tenant_id', '==', req.tid).get())
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   res.json({
     plan: req.tenant.plan, upgrade_request: req.tenant.upgrade_request || null,
-    currency: platform.billing_currency, plans: platform.plans, features: FEATURES,
+    currency: platform.billing_currency, plans: platform.plans, periods: PERIODS, features: FEATURES,
+    credit_low: platform.credit_low, credit_grace: platform.credit_grace,
     support_email: platform.support_email, support_phone: platform.support_phone, invoices,
   });
 });
 
-/** Asks the platform to move the salon to another plan (the platform admin answers and invoices it). */
+/**
+ * The salon chooses a plan (and period, or a credit pack for prepaid). Paid choices issue an invoice
+ * right away; the plan switches when the payment is recorded. The free plan switches immediately.
+ * Body: { plan, period?: weekly|monthly|annual, credits?: pack size, note? }
+ */
 router.post('/billing/upgrade', requireAuth, requireRole('admin'), async (req, res) => {
   const platform = await getPlatform();
-  check(PLAN_KEYS.includes(req.body.plan), 'Plano inválido.');
-  const request = { plan: req.body.plan, plan_name: platform.plans[req.body.plan].name, note: String(req.body.note || '').slice(0, 500),
-    by: req.user.name, at: new Date().toISOString() };
-  await db.collection('tenants').doc(req.tid).update({ upgrade_request: request });
+  const key = req.body.plan;
+  check(PLAN_KEYS.includes(key), 'Plano inválido.');
+  const plan = platform.plans[key];
+  const tref = db.collection('tenants').doc(req.tid);
+  if (plan.billing === 'free') {
+    await tref.update({ plan: key, upgrade_request: null });
+    invalidateTenant(req.tid);
+    return res.json({ plan: key, invoice: null });
+  }
+  let kind;
+  if (plan.billing === 'subscription') { kind = req.body.period; check(PERIODS[kind] && plan.prices[kind] > 0, 'Escolha o período de pagamento.'); }
+  else if (plan.billing === 'prepaid') kind = 'credits';
+  else kind = 'setup';
+  const invoice = await createInvoice({ tenantId: req.tid, plan: key, kind, credits: req.body.credits });
+  const request = { plan: key, plan_name: plan.name, period: kind, invoice_id: invoice.id, note: String(req.body.note || '').slice(0, 500), by: req.user.name, at: new Date().toISOString() };
+  await tref.update({ upgrade_request: request });
   invalidateTenant(req.tid);
-  res.json(request);
+  res.json({ plan: key, invoice, request });
+});
+
+/** Prepaid: buys another credit pack now ({ credits }) — issues the invoice. */
+router.post('/billing/topup', requireAuth, requireRole('admin'), async (req, res) => {
+  check(req.tenant.plan.billing === 'prepaid', 'O seu plano não usa marcações pré-pagas.');
+  res.status(201).json(await createInvoice({ tenantId: req.tid, plan: req.tenant.plan.base, kind: 'credits', credits: req.body.credits }));
+});
+
+/** Prepaid: automatic top-up when credits run low ({ credits: pack size } or { credits: null } to turn off). */
+router.put('/billing/auto-topup', requireAuth, requireRole('admin'), async (req, res) => {
+  const platform = await getPlatform();
+  const n = req.body.credits ? parseInt(req.body.credits, 10) : null;
+  check(n === null || platform.plans.prepaid.credit_packs.some((p) => p.credits === n), 'Escolha um dos pacotes.');
+  await db.collection('tenants').doc(req.tid).update({ 'credits.auto_topup': n });
+  invalidateTenant(req.tid);
+  res.json({ auto_topup: n });
 });
 
 module.exports = router;

@@ -37,6 +37,7 @@ import Gifts from './pages/admin/Gifts';
 import Branding from './pages/admin/Branding';
 import Assessment from './pages/admin/Assessment';
 import Billing from './pages/admin/Billing';
+import Integrations from './pages/admin/Integrations';
 import { hasFeature } from './tenant';
 import { UpgradeNotice } from './components/ui';
 
@@ -67,6 +68,7 @@ const ADMIN_NAV = [
   { to: '/gestao/marca', label: 'Logótipo e cores', icon: '◐', desktopOnly: true },
   { to: '/gestao/utilizadores', label: 'Acessos', icon: '⚿', desktopOnly: true },
   { to: '/gestao/definicoes', label: 'Definições', icon: '⚙', desktopOnly: true },
+  { to: '/gestao/integracoes', label: 'Integrações', icon: '⇄', desktopOnly: true, feature: 'api' },
   { to: '/gestao/plano', label: 'Plano e faturação', icon: '◆', desktopOnly: true },
 ];
 
@@ -126,6 +128,7 @@ export default function App() {
                 <Route path="marca" element={<Branding />} />
                 <Route path="utilizadores" element={<Team />} />
                 <Route path="definicoes" element={<Settings />} />
+                <Route path="integracoes" element={<Gate feature="api" label="Integrações"><Integrations /></Gate>} />
                 <Route path="plano" element={<Billing />} />
               </>
             )}

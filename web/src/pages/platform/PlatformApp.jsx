@@ -1,16 +1,18 @@
 // SaaS owner console at /plataforma: salons (create, suspend, plan), plans & prices, invoices,
-// system theme, domain mappings and platform-wide settings (app name, base domain, public URL, self-signup).
+// system theme, domain mappings, ads, platform API keys and settings (app name, base domain, public URL, self-signup).
 import { useEffect, useState } from 'react';
 import { onIdTokenChanged, signInWithCustomToken, signOut } from 'firebase/auth';
-import { api } from '../../api';
+import { api, apiBase } from '../../api';
 import { firebase } from '../../firebase';
 import { fmtDate } from '../../format';
 import { applyBranding, placeholderLogo } from '../../tenant';
-import { fee, planPrice } from '../admin/Billing';
+import { fee, planPrice, saving, PERIODS } from '../admin/Billing';
 import { ErrorBox, Field, Modal, PoweredBy, resizeImage, Toasts, useLoad } from '../../components/ui';
 
-const PLAN_OPTIONS = [['trial', 'Experiência'], ['basic', 'Básico'], ['professional', 'Profissional'], ['premium', 'Premium']];
-const BILLING = { trial: 'Experiência', active: 'Em dia', unpaid: 'Por pagar', overdue: 'Em atraso' };
+const PLAN_OPTIONS = [['trial', 'Experiência'], ['free', 'Grátis (anúncios)'], ['basic', 'Básico'], ['professional', 'Profissional'], ['prepaid', 'Pré-pago'], ['premium', 'Premium']];
+const BILLING = { trial: 'Experiência', active: 'Em dia', unpaid: 'Por pagar', overdue: 'Em atraso', exhausted: 'Sem créditos' };
+const KINDS = { weekly: 'Semanal (7 dias)', monthly: 'Mensal (1 mês)', annual: 'Anual (1 ano)', setup: 'Implementação', credits: 'Marcações pré-pagas' };
+const BILLING_MODE = { free: 'Grátis com anúncios', subscription: 'Assinatura (semanal / mensal / anual)', prepaid: 'Pré-pago por marcação', setup: 'Implementação única' };
 
 export default function PlatformApp() {
   const [user, setUser] = useState(undefined); // undefined = loading, null = signed out
@@ -41,13 +43,15 @@ export default function PlatformApp() {
         <div className="row"><span className="small muted">{user.email}</span><button className="btn sm" onClick={logout}>Sair</button></div>
       </div>
       <div className="tabs" style={{ margin: '1rem 0' }}>
-        {[['tenants', 'Salões'], ['plans', 'Planos'], ['invoices', 'Faturação'], ['theme', 'Tema do sistema'], ['domains', 'Domínios'], ['config', 'Configuração']].map(([k, l]) => (
+        {[['tenants', 'Salões'], ['plans', 'Planos'], ['invoices', 'Faturação'], ['ads', 'Anúncios'], ['api', 'API'], ['theme', 'Tema do sistema'], ['domains', 'Domínios'], ['config', 'Configuração']].map(([k, l]) => (
           <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
       {tab === 'tenants' && <Tenants />}
       {tab === 'plans' && <Plans />}
       {tab === 'invoices' && <Invoices />}
+      {tab === 'ads' && <AdsAdmin />}
+      {tab === 'api' && <PlatformApi />}
       {tab === 'theme' && <SystemTheme />}
       {tab === 'domains' && <Domains />}
       {tab === 'config' && <Config />}
@@ -89,6 +93,11 @@ function Tenants() {
   const setStatus = async (t, status) => { await api(`/platform/tenants/${t.id}`, { method: 'PUT', body: { status } }); reload(); };
   const setPlan = async (t, plan) => { await api(`/platform/tenants/${t.id}`, { method: 'PUT', body: { plan } }); reload(); };
   const requests = (data || []).filter((t) => t.upgrade_request);
+  /** Manual credit adjustment (gift, correction); negative numbers remove credits. */
+  const addCredits = async (t) => {
+    const n = parseInt(prompt(`Marcações a adicionar a ${t.name} (negativo para retirar):`, '50'), 10);
+    if (n) { await api(`/platform/tenants/${t.id}`, { method: 'PUT', body: { credits_add: n } }); reload(); }
+  };
   return (
     <div className="stack">
       <div className="row between"><span className="muted small">{data?.length || 0} salões</span><button className="btn primary" onClick={() => setCreating(true)}>+ Novo salão</button></div>
@@ -99,7 +108,7 @@ function Tenants() {
           {requests.map((t) => (
             <div key={t.id} className="row between">
               <span><b>{t.name}</b> pede <b>{t.upgrade_request.plan_name}</b>{t.upgrade_request.note && <span className="small muted"> — “{t.upgrade_request.note}”</span>}</span>
-              <span className="small muted">Emita a fatura em “Faturação”; ao registar o pagamento o plano fica ativo.</span>
+              <span className="small muted">{t.upgrade_request.invoice_id ? 'Fatura já emitida — registe o pagamento em “Faturação”.' : 'Emita a fatura em “Faturação”; ao registar o pagamento o plano fica ativo.'}</span>
             </div>
           ))}
         </div>
@@ -118,7 +127,11 @@ function Tenants() {
                   </select>
                   {t.plan === 'trial' && t.trial_ends && <div className="small muted">até {fmtDate(t.trial_ends)}</div>}
                 </td>
-                <td><span className={`badge ${t.billing_status}`}>{BILLING[t.billing_status]}</span>{t.paid_until && <div className="small muted">até {fmtDate(t.paid_until)}</div>}</td>
+                <td>
+                  <span className={`badge ${t.billing_status}`}>{BILLING[t.billing_status]}</span>
+                  {t.credits ? <div className="small muted">{t.credits.balance} marcações <button className="btn sm ghost" onClick={() => addCredits(t)}>±</button></div>
+                    : t.paid_until && <div className="small muted">{PERIODS[t.billing_period]?.label} · até {fmtDate(t.paid_until)}</div>}
+                </td>
                 <td className="small">{t.custom_domain ? `${t.custom_domain} ${t.domain_verified ? '✓' : '(pedido)'}` : '—'}</td>
                 <td className="small">{t.created_at ? fmtDate(t.created_at) : ''}</td>
                 <td>{t.status === 'suspended' ? <span style={{ color: 'var(--danger)' }}>Suspenso</span> : 'Ativo'}</td>
@@ -261,30 +274,53 @@ const saveConfig = (patch) => api('/platform/config', { method: 'PUT', body: pat
 function Plans() {
   const { data, error } = useLoad(() => api('/platform/config'));
   const [plans, setPlans] = useState(null);
-  const [cur, setCur] = useState(null);
+  const [extra, setExtra] = useState({});
   const [msg, setMsg] = useState('');
   if (!data) return <ErrorBox error={error} />;
   const p = plans || data.plans;
-  const currency = cur ?? data.billing_currency;
+  const x = { billing_currency: data.billing_currency, credit_low: data.credit_low, credit_grace: data.credit_grace, ...extra };
   const upd = (k, patch) => { setPlans({ ...p, [k]: { ...p[k], ...patch } }); setMsg(''); };
-  const toggle = (k, f) => upd(k, { features: p[k].features.includes(f) ? p[k].features.filter((x) => x !== f) : [...p[k].features, f] });
-  const save = async () => { try { await saveConfig({ plans: p, billing_currency: currency }); setMsg('Planos guardados. Os salões veem as alterações dentro de 1 minuto.'); } catch (e) { setMsg(e.message); } };
+  const toggle = (k, f) => upd(k, { features: p[k].features.includes(f) ? p[k].features.filter((y) => y !== f) : [...p[k].features, f] });
+  const num = (plan) => ({ ...plan, setup_fee: +plan.setup_fee, prices: Object.fromEntries(Object.entries(plan.prices).map(([a, b]) => [a, +b])) });
+  const save = async () => { try { await saveConfig({ plans: p, ...x }); setMsg('Planos guardados. Os salões veem as alterações dentro de 1 minuto.'); } catch (e) { setMsg(e.message); } };
   return (
     <div className="stack">
-      <div className="row"><Field label="Moeda de faturação"><input value={currency} onChange={(e) => setCur(e.target.value.toUpperCase())} maxLength={3} style={{ width: 90 }} /></Field>
-        <p className="small muted grow">Valor 0 = sem essa cobrança. Limites 0 = ilimitado. Salões em “Experiência” têm as funcionalidades do Profissional até ao fim do período e depois passam ao Básico.</p></div>
+      <div className="row wrap">
+        <Field label="Moeda de faturação"><input value={x.billing_currency} onChange={(e) => setExtra({ ...extra, billing_currency: e.target.value.toUpperCase() })} maxLength={3} style={{ width: 90 }} /></Field>
+        <Field label="Aviso de créditos baixos"><input type="number" min="0" value={x.credit_low} onChange={(e) => setExtra({ ...extra, credit_low: e.target.value })} style={{ width: 110 }} /></Field>
+        <Field label="Tolerância abaixo de 0"><input type="number" min="0" value={x.credit_grace} onChange={(e) => setExtra({ ...extra, credit_grace: e.target.value })} style={{ width: 110 }} /></Field>
+        <p className="small muted grow">Preço 0 = período não disponível. Limites 0 = ilimitado. “Experiência” dá as funcionalidades do Profissional até ao fim do período e depois passa ao plano Grátis. Sem “Sem anúncios”, o plano mostra anúncios.</p>
+      </div>
       <div className="plans">
         {Object.entries(p).map(([k, plan]) => (
           <div key={k} className="card plan-card">
+            <div className="small muted">{BILLING_MODE[plan.billing]}</div>
             <Field label="Nome"><input value={plan.name} onChange={(e) => upd(k, { name: e.target.value })} /></Field>
             <Field label="Descrição"><textarea rows={2} value={plan.description} onChange={(e) => upd(k, { description: e.target.value })} /></Field>
             <div className="grid two" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              <Field label="Implementação"><input type="number" min="0" value={plan.setup_fee} onChange={(e) => upd(k, { setup_fee: e.target.value })} /></Field>
-              <Field label="Anuidade"><input type="number" min="0" value={plan.annual_fee} onChange={(e) => upd(k, { annual_fee: e.target.value })} /></Field>
+              {plan.billing === 'setup' && <Field label="Implementação"><input type="number" min="0" value={plan.setup_fee} onChange={(e) => upd(k, { setup_fee: e.target.value })} /></Field>}
+              {plan.billing === 'subscription' && Object.entries(PERIODS).map(([pk, pl]) => (
+                <Field key={pk} label={`${pl.label}${saving(num(plan), pk) > 0 ? ` (-${saving(num(plan), pk)}%)` : ''}`}>
+                  <input type="number" min="0" step="0.01" value={plan.prices[pk]} onChange={(e) => upd(k, { prices: { ...plan.prices, [pk]: e.target.value } })} />
+                </Field>
+              ))}
               <Field label="Máx. profissionais"><input type="number" min="0" value={plan.limits.professionals} onChange={(e) => upd(k, { limits: { ...plan.limits, professionals: e.target.value } })} /></Field>
               <Field label="Máx. acessos equipa"><input type="number" min="0" value={plan.limits.staff} onChange={(e) => upd(k, { limits: { ...plan.limits, staff: e.target.value } })} /></Field>
             </div>
-            <div className="price gold-text small">{planPrice({ ...plan, setup_fee: +plan.setup_fee, annual_fee: +plan.annual_fee }, currency)}</div>
+            {plan.billing === 'prepaid' && (
+              <div className="stack" style={{ gap: '.3rem' }}>
+                <b className="small">Pacotes (marcações → preço)</b>
+                {plan.credit_packs.map((c, i) => (
+                  <div key={i} className="row" style={{ flexWrap: 'nowrap' }}>
+                    <input type="number" min="1" value={c.credits} onChange={(e) => upd(k, { credit_packs: plan.credit_packs.map((y, j) => (j === i ? { ...y, credits: e.target.value } : y)) })} />
+                    <input type="number" min="0" step="0.01" value={c.price} onChange={(e) => upd(k, { credit_packs: plan.credit_packs.map((y, j) => (j === i ? { ...y, price: e.target.value } : y)) })} />
+                    <button className="btn sm ghost danger" onClick={() => upd(k, { credit_packs: plan.credit_packs.filter((_, j) => j !== i) })}>×</button>
+                  </div>
+                ))}
+                <button className="btn sm" onClick={() => upd(k, { credit_packs: [...plan.credit_packs, { credits: 1000, price: 70 }] })}>+ Pacote</button>
+              </div>
+            )}
+            <div className="price gold-text small">{planPrice(num(plan), x.billing_currency, 'monthly')}</div>
             {Object.entries(data.features).map(([f, label]) => (
               <label key={f} className="row small"><input type="checkbox" checked={plan.features.includes(f)} onChange={() => toggle(k, f)} /> {label}</label>
             ))}
@@ -297,7 +333,7 @@ function Plans() {
   );
 }
 
-/** Invoices: issue (implementation or yearly), record payment (activates the plan) or cancel. */
+/** Invoices: issue (period, implementation or credits), record payment (activates the plan / adds credits) or cancel. */
 function Invoices() {
   const inv = useLoad(() => api('/platform/invoices'));
   const tenants = useLoad(() => api('/platform/tenants'));
@@ -307,7 +343,13 @@ function Invoices() {
   const [error, setError] = useState('');
   const plans = cfg.data?.plans || {};
   /** Suggested amount for the chosen plan and kind (can be edited). */
-  const suggested = (x) => (plans[x.plan] ? (x.kind === 'setup' ? plans[x.plan].setup_fee : plans[x.plan].annual_fee) : '');
+  const suggested = (x) => {
+    const p = plans[x.plan];
+    if (!p) return '';
+    if (x.kind === 'setup') return p.setup_fee;
+    if (x.kind === 'credits') return p.credit_packs?.find((c) => c.credits === Number(x.credits))?.price ?? '';
+    return p.prices?.[x.kind] ?? '';
+  };
   const create = async () => {
     setError('');
     try { await api('/platform/invoices', { method: 'POST', body: f }); setF(null); inv.reload(); } catch (e) { setError(e.message); }
@@ -335,7 +377,7 @@ function Invoices() {
           <thead><tr><th>N.º</th><th>Salão</th><th>Descrição</th><th>Valor</th><th>Vence</th><th>Estado</th><th /></tr></thead>
           <tbody>{(inv.data || []).map((i) => (
             <tr key={i.id}>
-              <td>{i.number}</td><td>{i.tenant_name}</td><td className="small">{i.description}</td><td>{fee(i.amount, i.currency)}</td><td className="small">{fmtDate(i.due_date)}</td>
+              <td>{i.number}</td><td>{i.tenant_name}</td><td className="small">{i.description}{i.auto && ' · automática'}</td><td>{fee(i.amount, i.currency)}</td><td className="small">{fmtDate(i.due_date)}</td>
               <td>{i.status === 'paid' ? <span className="badge active">Paga {i.payment_method && `(${i.payment_method})`}</span> : i.status === 'open' ? <span className="badge unpaid">Por pagar</span> : <span className="muted">Anulada</span>}</td>
               <td className="row" style={{ flexWrap: 'nowrap' }}>{i.status === 'open' && <><button className="btn sm primary" onClick={() => setPay({ ...i, method: 'Transferência', ref: '' })}>Registar pagamento</button><button className="btn sm ghost danger" onClick={() => cancel(i)}>Anular</button></>}</td>
             </tr>
@@ -350,11 +392,12 @@ function Invoices() {
               <option value="">Escolha…</option>{(tenants.data || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
             <div className="grid two" style={{ gridTemplateColumns: '1fr 1fr' }}>
               <Field label="Plano"><select value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value, amount: '' })}>{Object.entries(plans).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}</select></Field>
-              <Field label="Tipo"><select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, amount: '' })}><option value="annual">Anuidade (1 ano)</option><option value="setup">Implementação</option></select></Field>
+              <Field label="Tipo"><select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, amount: '' })}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+              {f.kind === 'credits' && <Field label="Marcações"><input type="number" min="1" list="packs" value={f.credits || ''} onChange={(e) => setF({ ...f, credits: e.target.value })} /><datalist id="packs">{(plans[f.plan]?.credit_packs || []).map((c) => <option key={c.credits} value={c.credits} />)}</datalist></Field>}
               <Field label={`Valor (${cur})`}><input type="number" min="0" placeholder={String(suggested(f))} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
               <Field label="Vencimento"><input type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} /></Field>
             </div>
-            <p className="small muted">Vazio = preço do plano ({fee(suggested(f), cur)}). Ao registar o pagamento, o salão passa a este plano; a anuidade prolonga o acesso por 1 ano.</p>
+            <p className="small muted">Vazio = preço do plano ({suggested(f) === '' ? '—' : fee(suggested(f), cur)}). Ao registar o pagamento, o salão passa a este plano; um período prolonga o acesso (semana, mês ou ano) e as marcações são somadas ao saldo.</p>
             <ErrorBox error={error} />
             <button className="btn primary" disabled={!f.tenant_id} onClick={create}>Emitir fatura</button>
           </div>
@@ -404,6 +447,102 @@ function SystemTheme() {
       <Field label="Tipo de letra dos títulos"><select value={v.font} onChange={(e) => upd({ font: e.target.value })}><option value="modern">Moderno (Montserrat)</option><option value="classic">Clássico (Cinzel)</option></select></Field>
       {msg && <div className="small">{msg}</div>}
       <button className="btn primary" onClick={save}>Guardar tema do sistema</button>
+    </div>
+  );
+}
+
+/** Ad campaigns shown to free-plan salons; views and clicks per campaign and per salon. */
+function AdsAdmin() {
+  const { data, error, reload } = useLoad(() => api('/platform/ads'));
+  const tenants = useLoad(() => api('/platform/tenants'));
+  const [f, setF] = useState(null);
+  const [err, setErr] = useState('');
+  const PLACES = { client_home: 'Início da cliente', staff_dashboard: 'Painel da equipa', login: 'Ecrã de entrada' };
+  const blank = { title: '', body: '', link: '', cta: 'Saber mais', advertiser: '', image: '', placements: ['client_home'], starts_on: '', ends_on: '', active: true };
+  const save = async () => {
+    setErr('');
+    try { await api(f.id ? `/platform/ads/${f.id}` : '/platform/ads', { method: f.id ? 'PUT' : 'POST', body: f }); setF(null); reload(); } catch (e) { setErr(e.message); }
+  };
+  const del = async (a) => { if (confirm(`Apagar o anúncio "${a.title}"?`)) { await api(`/platform/ads/${a.id}`, { method: 'DELETE' }); reload(); } };
+  const name = (id) => tenants.data?.find((t) => t.id === id)?.name || id;
+  return (
+    <div className="stack">
+      <div className="row between">
+        <p className="small muted grow" style={{ margin: 0 }}>Os anúncios aparecem só aos salões sem “Sem anúncios” no plano (o plano Grátis) e às suas clientes. Contam-se visualizações e cliques para faturar os anunciantes.</p>
+        <button className="btn primary" onClick={() => setF(blank)}>+ Novo anúncio</button>
+      </div>
+      <ErrorBox error={error} />
+      <div className="card table-wrap">
+        <table>
+          <thead><tr><th>Anúncio</th><th>Onde</th><th>Período</th><th>Vistas</th><th>Cliques</th><th>CTR</th><th /></tr></thead>
+          <tbody>{(data || []).map((a) => (
+            <tr key={a.id}>
+              <td><b>{a.title}</b>{!a.active && <span className="muted small"> (pausado)</span>}<div className="small muted">{a.advertiser}</div></td>
+              <td className="small">{a.placements.map((x) => PLACES[x]).join(', ')}</td>
+              <td className="small">{a.starts_on ? fmtDate(a.starts_on) : '—'} → {a.ends_on ? fmtDate(a.ends_on) : '—'}</td>
+              <td>{a.views || 0}</td><td>{a.clicks || 0}</td><td>{a.views ? `${Math.round(((a.clicks || 0) / a.views) * 1000) / 10}%` : '—'}</td>
+              <td className="row" style={{ flexWrap: 'nowrap' }}>
+                <button className="btn sm" onClick={() => setF(a)}>Editar</button>
+                <button className="btn sm ghost danger" onClick={() => del(a)}>Apagar</button>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table>
+        {data && !data.length && <div className="empty">Ainda não há anúncios.</div>}
+      </div>
+      {f && (
+        <Modal title={f.id ? 'Editar anúncio' : 'Novo anúncio'} onClose={() => setF(null)}>
+          <div className="stack">
+            <Field label="Título"><input maxLength={80} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+            <Field label="Texto"><textarea rows={2} maxLength={200} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+            <div className="grid two" style={{ gridTemplateColumns: '1fr 1fr' }}>
+              <Field label="Anunciante"><input value={f.advertiser} onChange={(e) => setF({ ...f, advertiser: e.target.value })} /></Field>
+              <Field label="Botão"><input maxLength={24} value={f.cta} onChange={(e) => setF({ ...f, cta: e.target.value })} /></Field>
+              <Field label="Link (https://…)"><input value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} /></Field>
+              <Field label="Imagem"><input type="file" accept="image/*" onChange={async (e) => e.target.files[0] && setF({ ...f, image: await resizeImage(e.target.files[0], 256) })} /></Field>
+              <Field label="Início"><input type="date" value={f.starts_on} onChange={(e) => setF({ ...f, starts_on: e.target.value })} /></Field>
+              <Field label="Fim"><input type="date" value={f.ends_on} onChange={(e) => setF({ ...f, ends_on: e.target.value })} /></Field>
+            </div>
+            <div className="row wrap small">{Object.entries(PLACES).map(([k, l]) => (
+              <label key={k} className="row"><input type="checkbox" checked={f.placements.includes(k)} onChange={() => setF({ ...f, placements: f.placements.includes(k) ? f.placements.filter((y) => y !== k) : [...f.placements, k] })} /> {l}</label>
+            ))}</div>
+            <label className="row small"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Ativo</label>
+            {f.by_tenant && <div className="small muted">Por salão: {Object.entries(f.by_tenant).map(([t, v]) => `${name(t)} ${v.views || 0}/${v.clicks || 0}`).join(' · ')}</div>}
+            <ErrorBox error={err} />
+            <button className="btn primary" onClick={save}>Guardar</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/** Platform API keys: Stay+ Power BI / reporting across every salon. */
+function PlatformApi() {
+  const { data, error, reload } = useLoad(() => api('/platform/api-keys'));
+  const [name, setName] = useState('Power BI Stay+');
+  const [key, setKey] = useState('');
+  const create = async () => { const k = await api('/platform/api-keys', { method: 'POST', body: { name } }); setKey(k.key); reload(); };
+  const revoke = async (k) => { if (confirm(`Revogar "${k.name}"?`)) { await api(`/platform/api-keys/${k.id}`, { method: 'DELETE' }); reload(); } };
+  const m = (path) => `let\n  Fonte = Json.Document(Web.Contents("${apiBase()}", [RelativePath = "${path}", Headers = [#"X-Api-Key" = "${key || 'COLE_AQUI_A_CHAVE'}"]])),\n  Tabela = Table.FromRecords(Fonte[data])\nin\n  Tabela`;
+  return (
+    <div className="stack" style={{ maxWidth: 900 }}>
+      <div className="card stack">
+        <h2 style={{ margin: 0 }}>Chaves da plataforma</h2>
+        <p className="small muted" style={{ margin: 0 }}>Dão acesso de leitura aos dados de todos os salões: <code>/v1/platform/salons</code>, <code>/v1/platform/invoices</code> e <code>/v1/platform/usage</code> (JSON ou <code>?format=csv</code>). Cada salão cria as suas próprias chaves em “Integrações”.</p>
+        <ErrorBox error={error} />
+        {(data || []).map((k) => (
+          <div key={k.id} className="list-item"><div className="grow"><b>{k.name}</b><div className="small muted">{k.prefix}… · {fmtDate(k.created_at.slice(0, 10))}{k.last_used_at && ` · usada ${fmtDate(k.last_used_at.slice(0, 10))}`}</div></div>
+            <button className="btn sm ghost danger" onClick={() => revoke(k)}>Revogar</button></div>
+        ))}
+        {key ? <div className="key-reveal stack"><b>Copie a chave agora — não volta a ser mostrada.</b><pre className="code-box">{key}</pre></div>
+          : <div className="row"><input value={name} onChange={(e) => setName(e.target.value)} style={{ maxWidth: 260 }} /><button className="btn primary" onClick={create}>Criar chave</button></div>}
+      </div>
+      <div className="card stack">
+        <h2 style={{ margin: 0 }}>Power BI</h2>
+        <p className="small muted" style={{ margin: 0 }}>Obter dados → Consulta em branco → Editor avançado; credenciais “Anónimo”. Uma consulta por tabela:</p>
+        {['platform/salons', 'platform/invoices', 'platform/usage'].map((t) => <pre key={t} className="code-box">{m(t)}</pre>)}
+      </div>
     </div>
   );
 }

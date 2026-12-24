@@ -38,3 +38,17 @@ export async function api(path, { method = 'GET', body, tenant } = {}) {
   if (!res.ok) throw new Error(data.error || 'Ocorreu um erro.');
   return data;
 }
+
+/** Downloads a file from the API (e.g. a CSV export) with the user's session and saves it. */
+export async function download(path, filename) {
+  const token = await idToken().catch(() => null);
+  const res = await fetch(`${API_URL}/api${path}`, { headers: { ...(tenantId ? { 'X-Tenant': tenantId } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Ocorreu um erro.');
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** Public address of the data API (for Power BI, Excel, DHIS2, Primavera). */
+export const apiBase = () => `${API_URL || window.location.origin}/api/v1`;

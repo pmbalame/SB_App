@@ -1,13 +1,13 @@
 // Platform (SaaS owner) administration: super-admin login, platform/domain configuration,
 // salon (tenant) lifecycle, plans & billing (invoices/payments) and custom-domain mapping.
 const router = require('express').Router();
-const { db, rows, withId } = require('../firebase');
+const { db, rows, withId, FieldValue } = require('../firebase');
 const { requireSuperAdmin, passwordOk, platformToken, hash } = require('../auth');
 const {
-  getPlatform, invalidateTenant, invalidatePlatform, DEFAULT_PLATFORM, DEFAULT_BRANDING, PLAN_KEYS, FEATURES, normalize,
+  getPlatform, invalidateTenant, invalidatePlatform, DEFAULT_PLATFORM, DEFAULT_BRANDING, DEFAULT_PLANS, PLAN_KEYS, PERIOD_KEYS, FEATURES, normalize,
 } = require('../tenant');
 const { createTenant } = require('../provision');
-const { notifyStaff } = require('../notify');
+const { createInvoice, payInvoice } = require('../billing');
 const { HttpError, check, round2, today, isDate } = require('../util');
 
 /** Super-admin login with email + password; returns a Firebase custom token. */
@@ -30,7 +30,7 @@ router.get('/config', async (req, res) => res.json({ ...(await getPlatform({ fre
 
 /**
  * Saves platform configuration, including the system default branding (used by every salon
- * without its own theme) and the plan catalog (name, description, setup_fee, annual_fee, features, limits).
+ * without its own theme) and the plan catalog (name, description, setup_fee, prices per period, credit packs, features, limits).
  */
 router.put('/config', async (req, res) => {
   const cfg = { ...(await getPlatform({ fresh: true })) };
@@ -41,9 +41,13 @@ router.put('/config', async (req, res) => {
   cfg.plans = Object.fromEntries(PLAN_KEYS.map((k) => {
     const p = { ...cfg.plans[k] };
     check(String(p.name || '').trim(), 'Cada plano precisa de um nome.');
+    const money = (v) => Math.max(0, round2(Number(v) || 0));
     return [k, {
-      name: String(p.name).trim(), description: String(p.description || ''),
-      setup_fee: Math.max(0, round2(Number(p.setup_fee) || 0)), annual_fee: Math.max(0, round2(Number(p.annual_fee) || 0)),
+      name: String(p.name).trim(), description: String(p.description || ''), billing: DEFAULT_PLANS[k].billing,
+      setup_fee: money(p.setup_fee),
+      prices: Object.fromEntries(PERIOD_KEYS.map((x) => [x, money(p.prices?.[x])])),
+      credit_packs: (p.credit_packs || []).map((c) => ({ credits: parseInt(c.credits, 10) || 0, price: money(c.price) }))
+        .filter((c) => c.credits > 0).sort((a, b) => a.credits - b.credits),
       features: (p.features || []).filter((f) => FEATURES[f]),
       limits: { professionals: Math.max(0, parseInt(p.limits?.professionals, 10) || 0), staff: Math.max(0, parseInt(p.limits?.staff, 10) || 0) },
     }];
@@ -52,6 +56,8 @@ router.put('/config', async (req, res) => {
   check(!cfg.base_domain || /^[a-z0-9.-]+\.[a-z]{2,}$/.test(cfg.base_domain), 'Domínio base inválido.');
   cfg.allow_self_signup = !!cfg.allow_self_signup;
   cfg.trial_days = Math.max(0, Number(cfg.trial_days) || 0);
+  cfg.credit_low = Math.max(0, parseInt(cfg.credit_low, 10) || 0);
+  cfg.credit_grace = Math.max(0, parseInt(cfg.credit_grace, 10) || 0);
   await db.collection('platform').doc('config').set(cfg);
   invalidatePlatform();
   res.json(cfg);
@@ -63,7 +69,8 @@ router.get('/tenants', async (req, res) => {
   const list = rows(await db.collection('tenants').get()).map((t) => normalize(t.id, t, platform));
   res.json(list.map((t) => ({
     id: t.id, name: t.settings.salon_name || t.name, status: t.status, created_at: t.created_at,
-    plan: t.plan.key, plan_name: t.plan.name, billing_status: t.plan.billing_status,
+    plan: t.plan.key, plan_name: t.plan.name, billing_status: t.plan.billing_status, billing_period: t.plan.billing_period,
+    credits: t.plan.credits,
     trial_ends: t.trial_ends || '', paid_until: t.paid_until || '', setup_paid: !!t.setup_paid, upgrade_request: t.upgrade_request || null,
     owner_email: t.owner_email, custom_domain: t.custom_domain || '', domain_verified: !!t.domain_verified,
     logo: t.branding_overrides.logo || '',
@@ -99,8 +106,16 @@ router.put('/tenants/:tid', async (req, res) => {
   if (b.trial_ends !== undefined) { check(!b.trial_ends || isDate(b.trial_ends), 'Data inválida.'); upd.trial_ends = String(b.trial_ends); }
   if (b.paid_until !== undefined) { check(!b.paid_until || isDate(b.paid_until), 'Data inválida.'); upd.paid_until = String(b.paid_until); }
   if (b.setup_paid !== undefined) upd.setup_paid = !!b.setup_paid;
+  if (b.billing_period !== undefined) { check(PERIOD_KEYS.includes(b.billing_period), 'Período inválido.'); upd.billing_period = b.billing_period; }
+  // Manual credit adjustment (e.g. a gift or a correction): { credits_add: 50 }
+  if (b.credits_add !== undefined) {
+    const n = parseInt(b.credits_add, 10);
+    check(Number.isFinite(n) && n !== 0, 'Quantidade inválida.');
+    upd['credits.balance'] = FieldValue.increment(n);
+    upd['credits.low_alerted'] = false;
+  }
   if (b.owner_email !== undefined) upd.owner_email = String(b.owner_email);
-  await ref.set(upd, { merge: true });
+  if (Object.keys(upd).some((k) => k.includes('.'))) await ref.update(upd); else await ref.set(upd, { merge: true });
   invalidateTenant(req.params.tid);
   res.json({ ok: true });
 });
@@ -115,72 +130,68 @@ router.get('/invoices', async (req, res) => {
 });
 
 /**
- * Issues an invoice for a salon. kind "setup" = implementation fee, "annual" = one year of subscription.
+ * Issues an invoice for a salon: kind setup | weekly | monthly | annual | credits (with `credits`).
  * Amount defaults to the plan price; it can be overridden (discounts, symbolic prices).
  */
 router.post('/invoices', async (req, res) => {
   const b = req.body;
-  const platform = await getPlatform({ fresh: true });
-  const t = withId(await db.collection('tenants').doc(String(b.tenant_id || '')).get());
-  check(t, 'Salão não encontrado.', 404);
-  const planKey = PLAN_KEYS.includes(b.plan) ? b.plan : (t.plan === 'pro' ? 'professional' : t.plan);
-  check(PLAN_KEYS.includes(planKey), 'Escolha o plano a faturar.');
-  const kind = b.kind === 'setup' ? 'setup' : 'annual';
-  const plan = platform.plans[planKey];
-  const amount = round2(b.amount != null && b.amount !== '' ? Number(b.amount) : kind === 'setup' ? plan.setup_fee : plan.annual_fee);
-  check(amount >= 0, 'Valor inválido.');
-  const year = String(today()).slice(0, 4);
-  const count = (await db.collection('invoices').where('year', '==', year).get()).size;
-  const ref = await db.collection('invoices').add({
-    number: `${year}-${String(count + 1).padStart(4, '0')}`, year,
-    tenant_id: t.id, tenant_name: t.settings?.salon_name || t.name, plan: planKey, plan_name: plan.name, kind,
-    description: b.description || (kind === 'setup' ? `Implementação — plano ${plan.name}` : `Assinatura anual — plano ${plan.name}`),
-    amount, currency: platform.billing_currency, status: 'open',
-    due_date: isDate(b.due_date) ? b.due_date : today(), created_at: new Date().toISOString(),
-  });
-  await notifyStaff(t.id, {
-    title: 'Nova fatura da plataforma', body: `${plan.name} · ${amount} ${platform.billing_currency}. Veja os dados de pagamento em "Plano e faturação".`,
-    type: 'billing', link: '/gestao/plano',
-  }, ['admin']);
-  res.status(201).json({ id: ref.id });
+  const inv = await createInvoice({ tenantId: b.tenant_id, plan: b.plan, kind: b.kind || 'annual', credits: b.credits, amount: b.amount, due_date: b.due_date, description: b.description });
+  res.status(201).json(inv);
 });
 
-/**
- * Records the payment of an invoice (or cancels it). Paying applies it to the salon:
- * plan switched to the invoice's plan; "annual" extends paid_until by one year; "setup" marks setup_paid.
- */
+/** Records the payment of an invoice ({ status: 'paid', payment_method, payment_ref }) or cancels it. */
 router.put('/invoices/:id', async (req, res) => {
   const ref = db.collection('invoices').doc(req.params.id);
-  await db.runTransaction(async (tx) => {
-    const inv = withId(await tx.get(ref));
+  if (req.body.status === 'cancelled') {
+    const inv = withId(await ref.get());
     check(inv, 'Fatura não encontrada.', 404);
-    if (req.body.status === 'cancelled') {
-      check(inv.status === 'open', 'Só faturas em aberto podem ser anuladas.');
-      tx.update(ref, { status: 'cancelled' });
-      return;
-    }
-    check(req.body.status === 'paid' && inv.status === 'open', 'Esta fatura não está em aberto.');
-    const tref = db.collection('tenants').doc(inv.tenant_id);
-    const t = (await tx.get(tref)).data();
-    const upd = { plan: inv.plan, upgrade_request: null };
-    if (inv.kind === 'annual') {
-      const d = today(t.settings?.timezone);
-      const from = t.paid_until && t.paid_until > d ? t.paid_until : d;
-      upd.paid_until = `${Number(from.slice(0, 4)) + 1}${from.slice(4)}`;
-    } else upd.setup_paid = true;
-    tx.update(tref, upd);
-    tx.update(ref, {
-      status: 'paid', paid_at: new Date().toISOString(),
-      payment_method: String(req.body.payment_method || ''), payment_ref: String(req.body.payment_ref || ''),
-    });
-  });
-  const inv = withId(await ref.get());
-  invalidateTenant(inv.tenant_id);
-  if (inv.status === 'paid') {
-    await notifyStaff(inv.tenant_id, { title: `Pagamento recebido ✓ Plano ${inv.plan_name} ativo`, body: `Fatura ${inv.number}. Obrigado!`, type: 'billing', link: '/gestao/plano' }, ['admin']);
+    check(inv.status === 'open', 'Só faturas em aberto podem ser anuladas.');
+    await ref.update({ status: 'cancelled' });
+    return res.json({ ...inv, status: 'cancelled' });
   }
-  res.json(inv);
+  check(req.body.status === 'paid', 'Estado inválido.');
+  res.json(await payInvoice(req.params.id, { method: req.body.payment_method, ref: req.body.payment_ref }));
 });
+
+// ---------- Platform API keys (Stay+ Power BI across all salons) ----------
+const I = require('../integrations');
+router.get('/api-keys', async (req, res) => res.json(await I.listKeys((k) => k.scope === 'platform')));
+router.post('/api-keys', async (req, res) => {
+  check(String(req.body.name || '').trim(), 'Dê um nome à chave.');
+  res.status(201).json(await I.createKey({ scope: 'platform', name: req.body.name, by: req.user?.email || 'superadmin' }));
+});
+router.delete('/api-keys/:id', async (req, res) => { await I.revokeKey(req.params.id, (k) => k.scope === 'platform'); res.json({ ok: true }); });
+
+// ---------- Ads ----------
+const { PLACEMENTS } = require('./ads');
+
+/** Validates an ad campaign from the platform console. */
+function adFields(b) {
+  check(String(b.title || '').trim(), 'Indique o título do anúncio.');
+  check(!b.link || /^https?:\/\//.test(b.link), 'O link deve começar por https://');
+  check(!b.image || (/^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(b.image) && b.image.length < 400_000), 'Imagem inválida ou demasiado grande (máx. ~300 KB).');
+  const placements = (b.placements || []).filter((p) => PLACEMENTS.includes(p));
+  check(placements.length, 'Escolha onde o anúncio aparece.');
+  return {
+    title: String(b.title).trim().slice(0, 80), body: String(b.body || '').slice(0, 200), image: b.image || '', link: b.link || '',
+    cta: String(b.cta || 'Saber mais').slice(0, 24), advertiser: String(b.advertiser || '').slice(0, 80),
+    placements, plans: (b.plans || []).filter((p) => PLAN_KEYS.includes(p)), tenants: (b.tenants || []).map(String),
+    starts_on: isDate(b.starts_on) ? b.starts_on : '', ends_on: isDate(b.ends_on) ? b.ends_on : '', active: b.active !== false,
+  };
+}
+/** All ad campaigns with their view/click counters. */
+router.get('/ads', async (req, res) => res.json(rows(await db.collection('ads').get()).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))));
+router.post('/ads', async (req, res) => {
+  const ref = await db.collection('ads').add({ ...adFields(req.body), views: 0, clicks: 0, created_at: new Date().toISOString() });
+  res.status(201).json(withId(await ref.get()));
+});
+router.put('/ads/:id', async (req, res) => {
+  const ref = db.collection('ads').doc(req.params.id);
+  check((await ref.get()).exists, 'Anúncio não encontrado.', 404);
+  await ref.update(adFields(req.body));
+  res.json(withId(await ref.get()));
+});
+router.delete('/ads/:id', async (req, res) => { await db.collection('ads').doc(req.params.id).delete(); res.json({ ok: true }); });
 
 /** Domain mappings (host -> salon). */
 router.get('/domains', async (req, res) => res.json(rows(await db.collection('domains').get())));

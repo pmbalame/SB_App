@@ -8,6 +8,7 @@ const { createUserTx } = require('../provision');
 const { activePromotions, quote } = require('../pricing');
 const { emitAppointment } = require('../realtime');
 const alerts = require('../alerts');
+const { reserveCredit, afterCreditUsed } = require('../billing');
 const {
   HttpError, check, addMinutes, toMinutes, fromMinutes, weekday, isDate, isDateTime, localNow, normLogin, round2,
 } = require('../util');
@@ -119,6 +120,7 @@ router.post('/appointments', requireAuth, requireRole(...BOOKING_ROLES), async (
     // --- reads (Firestore requires all reads before writes) ---
     const lockRef = col(tid, 'day_locks').doc(date);
     await tx.get(lockRef); // serializes all bookings of the same day
+    const useCredit = await reserveCredit(tx, tenant); // prepaid plan: 1 booking = 1 credit
     const day = rows(await tx.get(dayQuery(tid, date)));
     let client = user;
     if (counter) {
@@ -145,6 +147,7 @@ router.post('/appointments', requireAuth, requireRole(...BOOKING_ROLES), async (
     // --- writes ---
     if (!client) client = createUserTx(tx, tid, { name: b.new_client.name, phone: b.new_client.phone, role: 'client' });
     tx.set(lockRef, { seq: FieldValue.increment(1) }, { merge: true });
+    useCredit();
     const ref = col(tid, 'appointments').doc();
     const data = {
       client_id: client.id, client_name: client.name, client_phone: client.phone,
@@ -163,7 +166,10 @@ router.post('/appointments', requireAuth, requireRole(...BOOKING_ROLES), async (
     tx.set(ref, data);
     return { id: ref.id, ...data };
   });
-  await Promise.all([emitAppointment(tid, 'created', appt), alerts.bookingCreated(tid, appt)]); // finish before replying (functions pause after the response)
+  await Promise.all([
+    emitAppointment(tid, 'created', appt), alerts.bookingCreated(tid, appt),
+    tenant.plan.billing === 'prepaid' ? afterCreditUsed(tid).catch((e) => console.warn('credits', e.message)) : null,
+  ]); // finish before replying (functions pause after the response)
   res.status(201).json(appt);
 });
 

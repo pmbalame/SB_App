@@ -23,9 +23,12 @@ async function pulse(tid, docId, event, payload) {
 /** Notifies staff devices and the client involved that an appointment changed. */
 function emitAppointment(tid, event, appt) {
   const payload = { event, appointment: summary(appt) };
+  const { fireWebhooks, appointmentEvents, appointmentRows } = require('./integrations'); // lazy: avoids a require cycle
   return Promise.all([
     pulse(tid, 'staff', 'appointment', payload),
     pulse(tid, `u_${appt.client_id}`, 'appointment', payload),
+    // Integrations: signed webhooks (e.g. to send sales to Primavera). Failures never block the booking.
+    ...appointmentEvents(event, appt).map((e) => fireWebhooks(tid, e, appointmentRows([appt])[0]).catch((err) => console.warn('webhook', err.message))),
   ]);
 }
 

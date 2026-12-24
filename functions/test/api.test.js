@@ -217,7 +217,8 @@ test('plans: basic salon keeps the system theme and is limited; paying an invoic
   const st = await idToken((await call('POST', '/platform/login', { body: { email: 'root@test.dev', password: 'rootroot1' } })).body.token);
   const cfg = (await call('GET', '/platform/config', { token: st })).body;
   assert.equal(cfg.plans.premium.setup_fee, 15000);
-  assert.ok(cfg.plans.basic.annual_fee > 0 && cfg.plans.basic.annual_fee < cfg.plans.professional.annual_fee);
+  assert.ok(cfg.plans.basic.prices.annual > 0 && cfg.plans.basic.prices.annual < cfg.plans.professional.prices.annual);
+  assert.ok(cfg.plans.basic.prices.weekly > 0);
 
   const B = 'basico';
   await createTenant({ slug: B, name: 'Básico', plan: 'basic', owner: { name: 'B', phone: '847000000', password: 'basico1' } });
@@ -239,15 +240,22 @@ test('plans: basic salon keeps the system theme and is limited; paying an invoic
   // Salon asks for an upgrade; billing page shows plan status
   const bill = (await call('GET', '/billing', { tenant: B, token: adm })).body;
   assert.equal(bill.plan.billing_status, 'unpaid');
-  await call('POST', '/billing/upgrade', { tenant: B, token: adm, body: { plan: 'professional', note: 'Queremos promoções' } });
+  // Choosing a plan + period issues the invoice right away
+  const up = await call('POST', '/billing/upgrade', { tenant: B, token: adm, body: { plan: 'professional', period: 'weekly', note: 'Queremos promoções' } });
+  assert.equal(up.body.invoice.amount, cfg.plans.professional.prices.weekly);
   const list = (await call('GET', '/platform/tenants', { token: st })).body;
   assert.equal(list.find((t) => t.id === B).upgrade_request.plan, 'professional');
 
-  // Platform invoices the professional plan and records payment -> plan active for a year
+  // Platform records the weekly payment -> active for 7 days, then pays a year on top
+  const wk = await call('PUT', `/platform/invoices/${up.body.invoice.id}`, { token: st, body: { status: 'paid', payment_method: 'M-Pesa' } });
+  assert.equal(wk.body.status, 'paid');
+  const afterWeek = (await call('GET', '/billing', { tenant: B, token: adm })).body;
+  assert.equal(afterWeek.plan.billing_period, 'weekly');
+  assert.equal(afterWeek.plan.paid_until, addDays(today('Africa/Maputo'), 7));
   const inv = await call('POST', '/platform/invoices', { token: st, body: { tenant_id: B, plan: 'professional', kind: 'annual' } });
   assert.equal(inv.status, 201);
   const paid = await call('PUT', `/platform/invoices/${inv.body.id}`, { token: st, body: { status: 'paid', payment_method: 'M-Pesa' } });
-  assert.equal(paid.body.amount, cfg.plans.professional.annual_fee);
+  assert.equal(paid.body.amount, cfg.plans.professional.prices.annual);
   const after = (await call('GET', '/billing', { tenant: B, token: adm })).body;
   assert.equal(after.plan.base, 'professional');
   assert.equal(after.plan.billing_status, 'active');
@@ -308,4 +316,165 @@ test('notifications: inbox, push devices, reminders and announcements', async ()
   // Other users can't read someone else's alert
   const foreign = mgr.items[0].id;
   assert.equal((await call('POST', '/notifications/read', { tenant: T, token: tok.client, body: { id: foreign } })).status, 404);
+});
+
+test('prepaid credits: each booking uses one, low alert, auto top-up, grace, payment adds credits', async () => {
+  const st = await idToken((await call('POST', '/platform/login', { body: { email: 'root@test.dev', password: 'rootroot1' } })).body.token);
+  await call('PUT', '/platform/config', { token: st, body: { credit_low: 2, credit_grace: 1 } });
+  const P = 'pre-pago';
+  await createTenant({ slug: P, name: 'Pré Pago', plan: 'prepaid', owner: { name: 'P', phone: '849000000', password: 'prepago1' }, counterPassword: 'balcao123' });
+  const adm = await login(P, '849000000', 'prepago1');
+  const counter = await login(P, 'balcao', 'balcao123');
+  let bill = (await call('GET', '/billing', { tenant: P, token: adm })).body;
+  assert.equal(bill.plan.billing, 'prepaid');
+  assert.equal(bill.plan.billing_status, 'exhausted');
+  // Turn on automatic top-up with the 100 pack, buy 100 credits now
+  assert.equal((await call('PUT', '/billing/auto-topup', { tenant: P, token: adm, body: { credits: 100 } })).status, 200);
+  const top = await call('POST', '/billing/topup', { tenant: P, token: adm, body: { credits: 100 } });
+  assert.equal(top.status, 201);
+  assert.equal(top.body.amount, 10);
+  await call('PUT', `/platform/invoices/${top.body.id}`, { token: st, body: { status: 'paid' } });
+  await call('PUT', `/platform/tenants/${P}`, { token: st, body: { credits_add: -97 } }); // leave 3 to test the low mark quickly
+  bill = (await call('GET', '/billing', { tenant: P, token: adm })).body;
+  assert.equal(bill.plan.credits.balance, 3);
+  assert.equal(bill.plan.billing_status, 'active');
+  const svc = (await call('GET', '/services', { tenant: P })).body[0];
+  const book = (i) => call('POST', '/appointments', { tenant: P, token: counter, body: { service_id: svc.id, start_at: `${openDay(2 + i)}T10:00`, new_client: { name: `C${i}`, phone: `84900001${i}` } } });
+  assert.equal((await book(0)).status, 201); // 3 -> 2: low mark -> auto top-up invoice
+  bill = (await call('GET', '/billing', { tenant: P, token: adm })).body;
+  assert.equal(bill.plan.credits.balance, 2);
+  const auto = bill.invoices.filter((i) => i.kind === 'credits' && i.status === 'open' && i.auto);
+  assert.equal(auto.length, 1);
+  assert.equal((await book(1)).status, 201); // 1
+  assert.equal((await book(2)).status, 201); // 0
+  assert.equal((await book(3)).status, 201); // -1 (grace)
+  assert.equal((await book(4)).status, 402); // stop
+  bill = (await call('GET', '/billing', { tenant: P, token: adm })).body;
+  assert.equal(bill.invoices.filter((i) => i.kind === 'credits' && i.status === 'open').length, 1); // no duplicate invoice
+  await call('PUT', `/platform/invoices/${auto[0].id}`, { token: st, body: { status: 'paid' } });
+  bill = (await call('GET', '/billing', { tenant: P, token: adm })).body;
+  assert.equal(bill.plan.credits.balance, 99);
+  assert.equal((await book(4)).status, 201);
+});
+
+test('ads: free plan salons see campaigns and count views/clicks; paid plans see none', async () => {
+  const st = await idToken((await call('POST', '/platform/login', { body: { email: 'root@test.dev', password: 'rootroot1' } })).body.token);
+  const F = 'gratis';
+  await createTenant({ slug: F, name: 'Grátis', plan: 'free', owner: { name: 'F', phone: '846100000', password: 'gratis1' } });
+  assert.equal((await call('POST', '/platform/ads', { token: st, body: { title: 'X' } })).status, 400); // no placement
+  const ad = await call('POST', '/platform/ads', { token: st, body: { title: 'Cremes Sol', body: '-20% esta semana', link: 'https://exemplo.co.mz', placements: ['client_home'], advertiser: 'Sol Lda' } });
+  assert.equal(ad.status, 201);
+  const shown = (await call('GET', '/ads?placement=client_home', { tenant: F })).body;
+  assert.deepEqual(shown.map((a) => a.title), ['Cremes Sol']);
+  assert.equal((await call('GET', '/ads?placement=staff_dashboard', { tenant: F })).body.length, 0);
+  assert.equal((await call('GET', '/ads?placement=client_home', { tenant: T })).body.length, 0); // paid salon: no ads
+  await call('POST', `/ads/${ad.body.id}/event`, { tenant: F, body: { type: 'view' } });
+  await call('POST', `/ads/${ad.body.id}/event`, { tenant: F, body: { type: 'click' } });
+  const stats = (await call('GET', '/platform/ads', { token: st })).body.find((a) => a.id === ad.body.id);
+  assert.equal(stats.views, 1);
+  assert.equal(stats.clicks, 1);
+  assert.equal(stats.by_tenant[F].clicks, 1);
+  await call('DELETE', `/platform/ads/${ad.body.id}`, { token: st });
+  assert.equal((await call('GET', '/ads?placement=client_home', { tenant: F })).body.length, 0);
+});
+
+test('integrations: API keys, data API (JSON/CSV), DHIS2 push, Primavera export, signed webhooks', async () => {
+  const http = require('node:http');
+  const crypto = require('node:crypto');
+  const got = [];
+  const srv = http.createServer((req, res) => {
+    let b = ''; req.on('data', (c) => { b += c; });
+    req.on('end', () => {
+      got.push({ url: req.url, headers: req.headers, body: b });
+      if (req.url.startsWith('/dhis/api/dataValueSets')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ status: 'OK', response: { status: 'SUCCESS', importCount: { imported: 2, updated: 0, ignored: 0 } } }));
+      }
+      res.writeHead(200); res.end('ok');
+    });
+  });
+  await new Promise((r) => srv.listen(0, r));
+  const port = srv.address().port;
+  const v1 = async (path, key) => { const r = await fetch(`${base}/api/v1${path}`, { headers: key ? { 'X-Api-Key': key } : {} }); return { status: r.status, text: await r.text(), type: r.headers.get('content-type') }; };
+  try {
+    const adm = tok.admin;
+    // Keys
+    assert.equal((await v1('/appointments')).status, 401);
+    const key = await call('POST', '/integrations/keys', { tenant: T, token: adm, body: { name: 'Power BI' } });
+    assert.equal(key.status, 201);
+    assert.match(key.body.key, /^sp_live_[0-9a-f]{40}$/);
+    const list = (await call('GET', '/integrations', { tenant: T, token: adm })).body;
+    assert.equal(list.keys.length, 1);
+    assert.equal(list.keys[0].key, undefined); // never shown again
+    assert.equal((await call('GET', '/integrations', { tenant: T, token: tok.manager })).status, 403);
+    // Data API
+    const info = JSON.parse((await v1('/', key.body.key)).text);
+    assert.equal(info.salon.id, T);
+    const from = addDays(today('Africa/Maputo'), -60); const to = addDays(today('Africa/Maputo'), 60);
+    const appts = JSON.parse((await v1(`/appointments?from=${from}&to=${to}`, key.body.key)).text);
+    assert.ok(appts.count > 0);
+    assert.ok(appts.data[0].service_name && appts.data[0].client_id);
+    const csv = await v1(`/daily?from=${from}&to=${to}&format=csv`, key.body.key);
+    assert.match(csv.type, /text\/csv/);
+    assert.ok(csv.text.split('\r\n')[0].includes('date;bookings;done'));
+    assert.equal(JSON.parse((await v1('/platform/salons', key.body.key)).text).error !== undefined, true); // salon key: no platform data
+    const sales = await v1(`/primavera/sales?from=${from}&to=${to}`, key.body.key);
+    assert.ok(sales.text.includes('TipoDoc;Serie;NumDocExterno'));
+    // Revoke
+    await call('DELETE', `/integrations/keys/${key.body.id}`, { tenant: T, token: adm });
+    assert.equal((await v1('/', key.body.key)).status, 401);
+
+    // Platform key sees every salon
+    const st = await idToken((await call('POST', '/platform/login', { body: { email: 'root@test.dev', password: 'rootroot1' } })).body.token);
+    const pk = (await call('POST', '/platform/api-keys', { token: st, body: { name: 'Stay+ BI' } })).body.key;
+    const salons = JSON.parse((await v1('/platform/salons', pk)).text);
+    assert.ok(salons.data.some((s) => s.id === T) && salons.data.some((s) => s.id === T2));
+    assert.equal((await v1('/appointments', pk)).status, 403);
+
+    // DHIS2: bad codes rejected, then a month is sent to the (fake) DHIS2 server with basic auth
+    assert.equal((await call('PUT', '/integrations/dhis2', { tenant: T, token: adm, body: { url: 'http://x', mapping: {} } })).status, 400);
+    assert.equal((await call('PUT', '/integrations/dhis2', { tenant: T, token: adm, body: { url: 'https://dhis.example', mapping: { bookings: 'abc' } } })).status, 400);
+    const ok = await call('PUT', '/integrations/dhis2', { tenant: T, token: adm, body: {
+      url: 'https://dhis.example', username: 'salao', password: 'segredo', org_unit: 'DiszpKrYNg8', data_set: 'BfMAe6Itzgt',
+      mapping: { bookings: 'FTRrcoaog83', revenue: 'eY5ehpbEsB7.HllvX50cXC0' } } });
+    assert.equal(ok.status, 200);
+    const cfg = (await call('GET', '/integrations', { tenant: T, token: adm })).body.dhis2;
+    assert.equal(cfg.has_password, true);
+    assert.equal(cfg.password, undefined);
+    const period = openDay(1).slice(0, 7).replace('-', '');
+    const prev = (await call('GET', `/integrations/dhis2/preview?period=${period}`, { tenant: T, token: adm })).body;
+    assert.ok(prev.values.bookings > 0);
+    assert.equal(prev.payload.dataValues.length, 2);
+    // Point it to the fake server (https is required in the API; the test writes the URL directly)
+    await db.collection('tenants').doc(T).update({ 'integrations.dhis2.url': `http://127.0.0.1:${port}/dhis` });
+    require('../src/tenant').invalidateTenant(T);
+    const push = (await call('POST', '/integrations/dhis2/push', { tenant: T, token: adm, body: { period } })).body;
+    assert.equal(push.ok, true);
+    assert.equal(push.counts.imported, 2);
+    const sent = got.find((g) => g.url.startsWith('/dhis/api/dataValueSets'));
+    assert.equal(sent.headers.authorization, `Basic ${Buffer.from('salao:segredo').toString('base64')}`);
+    const body = JSON.parse(sent.body);
+    assert.equal(body.orgUnit, 'DiszpKrYNg8');
+    assert.equal(body.period, period);
+    assert.deepEqual(body.dataValues.find((v) => v.dataElement === 'eY5ehpbEsB7').categoryOptionCombo, 'HllvX50cXC0');
+
+    // Webhooks: signed with the secret
+    const hook = await call('POST', '/integrations/webhooks', { tenant: T, token: adm, body: { url: `http://127.0.0.1:${port}/hook`, events: ['appointment.created'] } });
+    assert.equal(hook.status, 201);
+    assert.match(hook.body.secret, /^whsec_/);
+    const svc = (await call('GET', '/services', { tenant: T })).body[0];
+    const booked = await call('POST', '/appointments', { tenant: T, token: tok.counter, body: { service_id: svc.id, start_at: `${openDay(9)}T15:00`, new_client: { name: 'Webhook', phone: '841230099' } } });
+    assert.equal(booked.status, 201);
+    const h = got.find((g) => g.url === '/hook' && g.headers['x-stayplus-event'] === 'appointment.created');
+    assert.ok(h, 'webhook received');
+    const expect = crypto.createHmac('sha256', hook.body.secret).update(h.body).digest('hex');
+    assert.equal(h.headers['x-stayplus-signature'], `sha256=${expect}`);
+    assert.equal(JSON.parse(h.body).data.id, booked.body.id);
+    // Primavera settings and download for staff
+    const pv = await call('PUT', '/integrations/primavera', { tenant: T, token: adm, body: { doc_type: 'FR', series: 'A', vat_rate: 16, client_code: 'phone', article_codes: { [svc.id]: 'MANI01' } } });
+    assert.equal(pv.body.doc_type, 'FR');
+    assert.equal((await call('PUT', '/integrations/primavera', { tenant: T, token: adm, body: { vat_rate: 150 } })).status, 400);
+  } finally {
+    srv.close();
+  }
 });

@@ -60,6 +60,7 @@ router.post('/clients', requireRole('admin', 'manager', 'counter'), async (req, 
     name: b.name, phone: b.phone, email: b.email, birthdate: b.birthdate,
     internal_notes: req.user.role === 'counter' ? '' : b.internal_notes, role: 'client',
   });
+  await require('../integrations').fireWebhooks(req.tid, 'client.created', { id: u.id, name: u.name, phone: u.phone || '' }).catch(() => {});
   res.status(201).json({ id: u.id, name: u.name, phone: u.phone });
 });
 

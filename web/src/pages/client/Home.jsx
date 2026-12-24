@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { ErrorBox, StatusBadge, useLoad } from '../../components/ui';
 import { useTenant } from '../../tenant';
 import AssessmentModal from './AssessmentModal';
+import Ads from '../../components/Ads';
 
 export const STATUS_MSG = {
   confirmado: 'A sua marcação foi confirmada.',
@@ -42,6 +43,7 @@ export default function ClientHome() {
   return (
     <div className="stack">
       <h1>Olá, <span className="gold-text">{user.name.split(' ')[0]}</span></h1>
+      <Ads placement="client_home" />
       <div className="grid two">
         <div className="card gold">
           <div className="kpi"><div className="label">Pontos de fidelização</div></div>
