@@ -290,3 +290,6 @@ code { background: var(--card-2); padding: 0 .35em; border-radius: 6px; }
 .ad-card .btn { margin-top: .3rem; padding: .3rem .7rem; font-size: .8rem; }
 .code-box { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; white-space: pre-wrap; word-break: break-all; background: rgba(0,0,0,.3); border: 1px solid var(--line); border-radius: 10px; padding: .7rem; margin: 0; }
 .key-reveal { border: 1px dashed var(--gold); border-radius: 10px; padding: .7rem; }
+
+/* Offline demo build */
+.demo-panel { border-style: dashed; border-color: color-mix(in srgb, var(--gold), transparent 30%); gap: .45rem; }

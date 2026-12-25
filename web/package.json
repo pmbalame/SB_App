@@ -10,7 +10,8 @@
     "android:open": "cap open android",
     "android:apk": "vite build && cap sync android && cd android && ./gradlew assembleDebug",
     "ios:sync": "vite build && cap sync ios",
-    "ios:open": "cap open ios"
+    "ios:open": "cap open ios",
+    "build:demo": "node demo/build.mjs && VITE_DEMO=true VITE_TENANT=demo vite build"
   },
   "author": "",
   "license": "ISC",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
     "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
     "vite": "^8.4.2"
   },
   "private": true,

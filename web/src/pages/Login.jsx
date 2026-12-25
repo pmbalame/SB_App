@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useAuth } from '../auth';
 import { logoOf, useTenant } from '../tenant';
 import { ErrorBox, Field, PoweredBy } from '../components/ui';
 import Ads from '../components/Ads';
+
+// Offline demo build only (the import is dropped from normal builds).
+const DemoPanel = import.meta.env.VITE_DEMO === 'true' ? lazy(() => import('../demo/DemoPanel')) : null;
 
 /** Salon login / client registration screen, branded with the salon's logo and name. */
 export default function Login() {
@@ -54,6 +57,7 @@ export default function Login() {
         {!import.meta.env.VITE_LOCK_TENANT && (
           <button type="button" className="btn ghost sm block" onClick={clear}>Outro salão?</button>
         )}
+        {DemoPanel && mode === 'login' && <Suspense fallback={null}><DemoPanel onPick={(phone, password) => setF({ ...f, phone, password })} /></Suspense>}
         <Ads placement="login" />
         <PoweredBy by={tenant.powered_by} />
       </form>

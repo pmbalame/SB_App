@@ -27,14 +27,22 @@ export const Splash = () => <div className="auth-page"><div className="spinner" 
 // /plataforma = SaaS owner console (no salon needed); everything else is a salon app.
 const isPlatform = location.pathname.startsWith('/plataforma');
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      {isPlatform ? <PlatformApp /> : <TenantProvider><Gate /></TenantProvider>}
-    </BrowserRouter>
-  </React.StrictMode>,
-);
+/** Offline demo build: starts the in-app API first (no server needed). */
+async function start() {
+  if (import.meta.env.VITE_DEMO === 'true') {
+    const { installDemo } = await import('./demo/install.js');
+    await installDemo();
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(
+    <React.StrictMode>
+      <BrowserRouter>
+        {isPlatform ? <PlatformApp /> : <TenantProvider><Gate /></TenantProvider>}
+      </BrowserRouter>
+    </React.StrictMode>,
+  );
+}
+start();
 
-if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativePlatform()) {
+if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativePlatform() && import.meta.env.VITE_DEMO !== 'true') {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

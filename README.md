@@ -293,6 +293,21 @@ It can also be built by hand: **Actions → Android APK → Run workflow** (choo
 Local build (Android Studio / SDK installed): fill `web/.env.production.local` (see `web/.env.example`), then
 `cd web && npm run android:apk` → `web/android/app/build/outputs/apk/debug/app-debug.apk`.
 
+## Offline demo APK (no server)
+
+For quick device tests before a Firebase project exists. The **Android demo APK** workflow builds
+"Stay+ Salon Demo" (`com.stayplus.salon.demo`, installs next to the real app) and publishes it at
+**Releases → Demo Android (offline)** on every push to `staging` (or Actions → Android demo APK → Run workflow).
+
+How it works: `npm run build:demo` bundles the real API (`functions/src`) with small stand-ins
+(`web/demo/shims`: an in-memory Firestore saved in the phone's storage, a mini Express router, Auth tokens,
+crypto) into `src/demo/backend.gen.js`; the app's `/api` calls are answered inside the app. The first start
+creates the "Stay+ Salon" demo salon with sample data. Test accounts are listed on the login screen:
+admin `840000000`/`admin123`, counter `balcao`/`balcao123`, client `841000000`/`cliente123`,
+platform `admin@stayplus.local`/`superadmin123`. "Repor dados" restores the sample data.
+Limits: data stays on that phone (no sharing between testers), no push messages (the 🔔 inbox works),
+webhooks/DHIS2 sending need the real server.
+
 ## iOS app
 
 The iOS project is in `web/ios` (Capacitor 9, Swift Package Manager, bundle id `com.stayplus.salon`, iOS 16+).
