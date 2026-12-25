@@ -36,7 +36,7 @@ async function main() {
   if (slug && !(await db.collection('tenants').doc(slug).get()).exists) {
     const owner = { name: 'Administração', phone: env('ADMIN_PHONE', '840000000'), password: env('ADMIN_PASSWORD', 'admin123'), email: '' };
     await createTenant({
-      slug, name: env('TENANT_NAME', 'Salão Demonstração'), plan: env('TENANT_PLAN', demo ? 'professional' : 'trial'),
+      slug, name: env('TENANT_NAME', 'Stay+ Salon'), plan: env('TENANT_PLAN', demo ? 'professional' : 'trial'),
       owner, counterPassword: env('COUNTER_PASSWORD', 'balcao123'),
     });
     console.log(`Salon "${slug}" created. Admin: ${owner.phone} / ${owner.password} · Counter: balcao / ${env('COUNTER_PASSWORD', 'balcao123')}`);

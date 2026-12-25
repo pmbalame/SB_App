@@ -5,7 +5,7 @@ const { HttpError, today } = require('./util');
 
 /** Default per-salon business settings (editable by the salon admin). */
 const DEFAULT_SETTINGS = {
-  salon_name: 'Novo Salão',
+  salon_name: 'Stay+ Salon', // default salon name until the owner sets their own
   currency: 'MT',
   timezone: 'Africa/Maputo',
   open_time: '08:00',
