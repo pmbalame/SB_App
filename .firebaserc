@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "stayplus-salon-staging",
+    "staging": "stayplus-salon-staging",
+    "production": "stayplus-salon-prod"
+  }
+}

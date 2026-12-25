@@ -1,5 +1,7 @@
 let currency = 'MT';
+/** Sets the currency label used by money() (from the salon settings). */
 export const setCurrency = (c) => { currency = c || 'MT'; };
+/** Formats an amount with the salon currency, e.g. "1 500 MT". */
 export const money = (v) =>
   `${Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${currency}`;
 
@@ -30,4 +32,11 @@ export const STATUS = {
   cancelado: 'Cancelado',
   faltou: 'Faltou',
 };
-export const PAYMENT_METHODS = ['Numerário', 'M-Pesa', 'e-Mola', 'Cartão', 'Transferência'];
+export const PAYMENT_METHODS = ['Numerário', 'M-Pesa', 'e-Mola', 'Cartão', 'Transferência', 'Vale-oferta'];
+export const GIFT_METHOD = 'Vale-oferta';
+export const ROLE_LABEL = { admin: 'Administração', manager: 'Gestão / Receção', counter: 'Balcão (presencial)', client: 'Cliente' };
+export const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+/** URL-safe salon code: "Salão Bela Vista" -> "salao-bela-vista" (same rule as the API). */
+export const slugify = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);

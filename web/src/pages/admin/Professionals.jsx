@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api';
 import { ErrorBox, Field, Modal, useLoad } from '../../components/ui';
 
+/** Professionals (admin): name, specialty, agenda color, active flag. */
 export default function Professionals() {
   const { data, error, reload } = useLoad(() => api('/professionals?all=1'));
   const [edit, setEdit] = useState(null);
@@ -9,7 +10,7 @@ export default function Professionals() {
     <div className="stack">
       <div className="row between">
         <h1 style={{ margin: 0 }}>Profissionais</h1>
-        <button className="btn primary" onClick={() => setEdit({ name: '', specialty: '', color: '#C9A54C', active: 1 })}>+ Nova profissional</button>
+        <button className="btn primary" onClick={() => setEdit({ name: '', specialty: '', color: '#8A5CF0', active: 1 })}>+ Nova profissional</button>
       </div>
       <ErrorBox error={error} />
       <div className="grid two">

@@ -5,21 +5,22 @@ import { addDays, fmtDate, fmtDateTime, money, nowStr, todayStr } from '../../fo
 import { chime, notify } from '../../notify';
 import { useRealtime } from '../../realtime';
 import { ErrorBox, LiveIndicator, StatusBadge, useLoad } from '../../components/ui';
-import { AppointmentModal, NewAppointmentModal } from './AppointmentModal';
+import { AppointmentModal } from './AppointmentModal';
+import Ads from '../../components/Ads';
 
+/** Live dashboard: today's revenue and queue, pending requests (confirm with one tap), birthdays. */
 export default function Dashboard() {
   const { user } = useAuth();
   const stats = useLoad(() => api('/dashboard'));
   const today = useLoad(() => api(`/appointments?from=${todayStr()}&to=${addDays(todayStr(), 1)}`));
   const pending = useLoad(() => api(`/appointments?status=pendente&from=${nowStr()}`));
   const [open, setOpen] = useState(null);
-  const [creating, setCreating] = useState(false);
 
   const reloadAll = () => { stats.reload(); today.reload(); pending.reload(); };
   useRealtime((event, p) => {
     if (event !== 'appointment') return;
     reloadAll();
-    if (p.event === 'created' && p.appointment.created_by === p.appointment.client_id) {
+    if (p.event === 'created' && p.appointment.channel === 'app') {
       chime();
       notify('Nova marcação', `${p.appointment.client_name} · ${p.appointment.service_name} · ${fmtDateTime(p.appointment.start_at)}`);
     } else if (p.event === 'updated' && p.appointment.status === 'cancelado') {
@@ -34,6 +35,7 @@ export default function Dashboard() {
   const next = list.filter((a) => ['pendente', 'confirmado'].includes(a.status) && a.end_at >= now);
   const late = next.filter((a) => a.start_at < now);
 
+  /** Confirms a pending client request. */
   const confirm = async (a) => { await api(`/appointments/${a.id}`, { method: 'PATCH', body: { status: 'confirmado' } }); };
 
   return (
@@ -43,9 +45,9 @@ export default function Dashboard() {
           <h1 style={{ marginBottom: 0 }}>Painel</h1>
           <div className="muted small">{fmtDate(todayStr(), { weekday: true })} · <LiveIndicator /></div>
         </div>
-        <button className="btn primary" onClick={() => setCreating(true)}>+ Nova marcação</button>
       </div>
       <ErrorBox error={stats.error || today.error} />
+      <Ads placement="staff_dashboard" />
 
       {s && (
         <div className="grid kpis">
@@ -84,11 +86,11 @@ export default function Dashboard() {
         </div>
       </div>
       {open && <AppointmentModal appt={open} onClose={() => setOpen(null)} onSaved={reloadAll} />}
-      {creating && <NewAppointmentModal onClose={() => setCreating(false)} onSaved={reloadAll} />}
     </div>
   );
 }
 
+/** One appointment line (time, professional color, client, service, status). */
 function Row({ a, onClick }) {
   return (
     <div className="list-item" style={{ cursor: 'pointer' }} onClick={onClick}>

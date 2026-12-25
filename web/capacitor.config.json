@@ -1,18 +1,28 @@
 {
-  "appId": "mz.linaromana.estetica",
-  "appName": "Lina Romana",
+  "appId": "com.stayplus.salon",
+  "appName": "Stay+ Salon",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#0b0b0b",
-    "allowMixedContent": true
+    "backgroundColor": "#0f0e14"
   },
   "plugins": {
     "LocalNotifications": {
-      "iconColor": "#C9A54C"
+      "smallIcon": "ic_stat_notify",
+      "iconColor": "#8A5CF0"
+    },
+    "FirebaseMessaging": {
+      "presentationOptions": [
+        "alert",
+        "badge",
+        "sound"
+      ]
     }
   },
   "server": {
-    "cleartext": true,
     "androidScheme": "https"
+  },
+  "ios": {
+    "backgroundColor": "#0f0e14",
+    "contentInset": "never"
   }
 }

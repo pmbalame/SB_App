@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { fmtDate, money } from '../../format';
 import { ErrorBox, Field, Modal } from '../../components/ui';
 
+/** Client list with search; new clients can be added without an app account. */
 export default function Clients() {
   const nav = useNavigate();
   const [q, setQ] = useState('');
