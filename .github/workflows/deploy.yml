@@ -24,18 +24,18 @@ jobs:
       deployed: ${{ steps.env.outputs.ok }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check settings (names only, never values)
+      - name: Check settings (reports set / missing, never values)
         env:
-          SECRET_NAMES: ${{ toJSON(secrets) }} # read here only to list the names below
-          VARIABLE_NAMES: ${{ toJSON(vars) }}
+          S_SA_STAGING: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING != '' }}
+          S_SUPER_EMAIL: ${{ secrets.SUPERADMIN_EMAIL != '' }}
+          S_SUPER_PW: ${{ secrets.SUPERADMIN_PASSWORD != '' }}
+          V_PROJECT_STAGING: ${{ vars.FIREBASE_PROJECT_STAGING != '' }}
+          V_SEED_DEMO: ${{ vars.SEED_DEMO != '' }}
         run: |
-          echo "Repository: $GITHUB_REPOSITORY · branch: $GITHUB_REF_NAME · environment: ${{ github.ref_name == 'master' && 'production' || 'staging' }}"
-          echo "Secrets visible to this job:"; echo "$SECRET_NAMES" | jq -r 'keys[] | select(. != "github_token") | "  - " + .'
-          echo "Variables visible to this job:"; echo "$VARIABLE_NAMES" | jq -r 'keys[] | "  - " + .'
-          for n in FIREBASE_SERVICE_ACCOUNT_STAGING SUPERADMIN_EMAIL SUPERADMIN_PASSWORD; do
-            echo "$SECRET_NAMES" | jq -e --arg n "$n" 'has($n)' >/dev/null || echo "::warning::Secret $n is not visible"
-          done
-          echo "$VARIABLE_NAMES" | jq -e 'has("FIREBASE_PROJECT_STAGING")' >/dev/null || echo "::warning::Variable FIREBASE_PROJECT_STAGING is not visible"
+          echo "Repository: $GITHUB_REPOSITORY · branch: $GITHUB_REF_NAME"
+          row() { if [ "$2" = "true" ]; then echo "  ✓ $1"; else echo "  ✗ $1 (missing)"; echo "::warning::$1 is not visible to this workflow"; fi; }
+          echo "Variables:"; row FIREBASE_PROJECT_STAGING "$V_PROJECT_STAGING"; row "SEED_DEMO (optional)" "$V_SEED_DEMO"
+          echo "Secrets:"; row FIREBASE_SERVICE_ACCOUNT_STAGING "$S_SA_STAGING"; row SUPERADMIN_EMAIL "$S_SUPER_EMAIL"; row SUPERADMIN_PASSWORD "$S_SUPER_PW"
       - name: Pick Firebase project
         id: env
         env:
