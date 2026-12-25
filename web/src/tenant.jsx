@@ -43,7 +43,7 @@ export function applyBranding(t) {
 /** Up to two initials of a salon name ("Salão Bela Vista" -> "BV", "Glamour" -> "GL"); skips filler words. */
 export function initials(name = '') {
   const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
-  const main = words.filter((w) => !/^(sal[aã]o|de|da|do|das|dos|e|the|beauty|est[eé]tica|spa)$/i.test(w));
+  const main = words.filter((w) => !/^(sal[aã]o|salon|de|da|do|das|dos|e|the|beauty|est[eé]tica|spa)$/i.test(w));
   const use = main.length ? main : words;
   const txt = use.length > 1 ? use[0][0] + use[1][0] : (use[0] || 'S').slice(0, 2);
   return txt.toUpperCase();
